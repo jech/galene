@@ -623,7 +623,7 @@ textarea.form-reply {
 .nav-link {
     padding: 0;
     color: #dbd9d9;
-    min-width: 30px;
+    min-width: 32px;
     display: block;
     text-align: center;
     margin: 0 10px;
@@ -642,10 +642,7 @@ textarea.form-reply {
     font-size: 55%;
 }
 
-.nav-link:hover {
-    color: #c2a4e0;
-}
-.nav-link:hover label {
+.nav-link:hover, .nav-link:hover label {
     color: #c2a4e0;
 }
 
