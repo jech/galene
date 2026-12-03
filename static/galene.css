@@ -200,6 +200,10 @@
     font-size: 110%;
 }
 
+body.galene {
+    overflow-y: hidden;
+}
+
 .app {
     background-color: #f4f4f4;
     overflow: hidden;
