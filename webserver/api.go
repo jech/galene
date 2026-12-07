@@ -115,6 +115,19 @@ func checkAdminOrExplicitPassword(w http.ResponseWriter, r *http.Request, groupn
 	return true
 }
 
+// isGlobalAdmin checks whether the client authentifies as a global
+// administrator, without sending a response.
+func isGlobalAdmin(r *http.Request) bool {
+	var creds group.ClientCredentials
+	username, password, ok := r.BasicAuth()
+	if ok {
+		creds.Username = &username
+		creds.Password = password
+	}
+	creds.Token = parseBearerToken(r.Header.Get("Authorization"))
+	return isAdminOrExplicitPassword("", "", creds)
+}
+
 func sendJSON(w http.ResponseWriter, r *http.Request, v any) {
 	w.Header().Set("content-type", "application/json")
 	if r.Method == "HEAD" {
@@ -643,6 +656,11 @@ func tokensHandler(w http.ResponseWriter, r *http.Request, g, pth string) {
 					http.StatusBadRequest)
 				return
 			}
+			if newtoken.IncludeSubgroups && g != "" && !isGlobalAdmin(r) {
+				http.Error(w, "hierarchical token not allowed",
+					http.StatusForbidden)
+				return
+			}
 			buf := make([]byte, 8)
 			rand.Read(buf)
 			newtoken.Token =
@@ -714,6 +732,11 @@ func tokensHandler(w http.ResponseWriter, r *http.Request, g, pth string) {
 		if newtoken.Group != "" || newtoken.Token != "" {
 			http.Error(w, "overspecified token",
 				http.StatusBadRequest)
+			return
+		}
+		if newtoken.IncludeSubgroups && g != "" && !isGlobalAdmin(r) {
+			http.Error(w, "hierarchical token not allowed",
+				http.StatusForbidden)
 			return
 		}
 		newtoken.Group = g
