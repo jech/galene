@@ -167,17 +167,12 @@ function t(msgid, params) {
     let s;
     if(params && typeof params.count === 'number') {
         let cat = i18nPlural(params.count);
-        s = i18nMessages[msgid + '_' + cat];
-        if(s === undefined)
-            s = i18nMessages[msgid + '_other'];
-        if(s === undefined)
-            s = i18nBase[msgid + '_' + cat];
-        if(s === undefined)
-            s = i18nBase[msgid + '_other'];
-        if(s === undefined)
-            s = i18nMessages[msgid];
-        if(s === undefined)
-            s = i18nBase[msgid];
+        s = i18nMessages[msgid + '_' + cat] ??
+            i18nMessages[msgid + '_other'] ??
+            i18nBase[msgid + '_' + cat] ??
+            i18nBase[msgid + '_other'] ??
+            i18nMessages[msgid] ??
+            i18nBase[msgid];
     } else {
         s = i18nMessages[msgid];
         if(s === undefined)
