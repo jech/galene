@@ -97,8 +97,11 @@ function i18nCandidates() {
 async function i18nFetch(locale) {
     try {
         let r = await fetch(`/locales/${locale}.json`);
-        if(!r.ok)
+        if(!r.ok) {
+            if(r.status !== 404)
+                console.warn(`Failed to fetch locale ${locale}: ${r.status}`);
             return null;
+        }
         let data = await r.json();
         if(data == null || typeof data !== 'object')
             return null;
