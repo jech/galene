@@ -154,7 +154,10 @@ function i18nPlural(count) {
 
 /**
  * t translates msgid, interpolating {{name}} placeholders from params.
- *
+ * When params.count is a number, it selects a CLDR plural-form key
+ * (`msgid_category`, such as `participants_one`, `participants_few`,
+ * or `participants_other`), falling back to `msgid_other`, then the
+ * uncounted `msgid`.
  * @param {string} msgid
  * @param {Object.<string,any>} [params]
  * @returns {string}
