@@ -18,7 +18,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -156,35 +155,12 @@ func main() {
 		}
 	}
 
-	list := make([]string, 0, len(existing))
-	for k := range existing {
-		list = append(list, k)
+	ordered, err := json.MarshalIndent(existing, "", "    ")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "extract-i18n:", err)
+		os.Exit(1)
 	}
-	sort.Strings(list)
-
-	// Rebuild in sorted order; encoding/json sorts map keys, but we build
-	// an ordered structure to be explicit.
-	ordered := make([]byte, 0, 1024)
-	ordered = append(ordered, '{')
-	for i, k := range list {
-		v, err := json.Marshal(existing[k])
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "extract-i18n:", err)
-			os.Exit(1)
-		}
-		kb, _ := json.Marshal(k)
-		if i > 0 {
-			ordered = append(ordered, ',')
-		}
-		ordered = append(ordered, '\n', ' ', ' ', ' ', ' ')
-		ordered = append(ordered, kb...)
-		ordered = append(ordered, ':', ' ')
-		ordered = append(ordered, v...)
-	}
-	if len(list) > 0 {
-		ordered = append(ordered, '\n')
-	}
-	ordered = append(ordered, '}', '\n')
+	ordered = append(ordered, '\n')
 
 	if err := os.MkdirAll(filepath.Dir(outfile), 0o755); err != nil {
 		fmt.Fprintln(os.Stderr, "extract-i18n:", err)
