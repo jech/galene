@@ -24,7 +24,9 @@ import (
 )
 
 var (
-	tRegexp    = regexp.MustCompile(`(?:^|[^.\w])(?:t|msg)\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')`)
+	// tRegexp matches translation calls such as t("key") and msg('key').
+	tRegexp = regexp.MustCompile(`(?:^|[^.\w])(?:t|msg)\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')`)
+	// dataRegexp matches data-i18n attributes and their optional suffixes.
 	dataRegexp = regexp.MustCompile(`data-i18n(?:-[a-zA-Z0-9-]+)?\s*=\s*"([^"]*)"`)
 )
 
