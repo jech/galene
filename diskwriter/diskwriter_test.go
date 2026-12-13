@@ -1,9 +1,18 @@
 package diskwriter
 
 import (
+	"bytes"
 	"testing"
 	"time"
 
+	"github.com/pion/rtp"
+	"github.com/pion/rtp/codecs"
+	"github.com/pion/webrtc/v4"
+
+	"github.com/jech/samplebuilder"
+
+	"github.com/jech/galene/conn"
+	"github.com/jech/galene/packetcache"
 	"github.com/jech/galene/rtptime"
 )
 
@@ -19,6 +28,86 @@ func TestSanitise(t *testing.T) {
 		if c != tt.b {
 			t.Errorf("sanitise(%v): got %v, expected %v",
 				tt.a, c, tt.b)
+		}
+	}
+}
+
+type cachedOpusTrack struct {
+	conn.UpTrack
+	cache *packetcache.Cache
+}
+
+func (t *cachedOpusTrack) Codec() webrtc.RTPCodecCapability {
+	return webrtc.RTPCodecCapability{
+		MimeType:  webrtc.MimeTypeOpus,
+		ClockRate: 48000,
+	}
+}
+
+func (t *cachedOpusTrack) GetPacket(seqno uint16, buf []byte, _ bool) uint16 {
+	return t.cache.Get(seqno, buf)
+}
+
+type recordedSamples [][]byte
+
+func (s *recordedSamples) Write(_ bool, _ int64, data []byte) (int, error) {
+	*s = append(*s, data)
+	return len(data), nil
+}
+
+func (*recordedSamples) Close() error { return nil }
+
+func TestWriteRecoversCachedOpusSample(t *testing.T) {
+	remote := &cachedOpusTrack{cache: packetcache.New(8)}
+	var samples recordedSamples
+	track := &diskTrack{
+		remote: remote,
+		conn:   &diskConn{},
+		writer: &samples,
+		builder: samplebuilder.New(
+			audioMaxLate, &codecs.OpusPacket{}, remote.Codec().ClockRate,
+		),
+		origin: some(0),
+	}
+
+	payloads := [][]byte{
+		{0xf8, 0xff, 0xfe},
+		{0xf8, 0xff, 0xfd},
+		{0xf8, 0xff, 0xfc},
+	}
+	for i, payload := range payloads {
+		p := rtp.Packet{
+			Header: rtp.Header{
+				Version:        2,
+				Marker:         true,
+				SequenceNumber: uint16(10 + i),
+				Timestamp:      uint32(960 * i),
+			},
+			Payload: payload,
+		}
+		buf, err := p.Marshal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 1 {
+			// The middle packet reaches the recorder only via the cache.
+			remote.cache.Store(p.SequenceNumber, p.Timestamp, false, p.Marker, buf)
+			continue
+		}
+		if _, err := track.Write(buf); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if len(samples) != len(payloads) {
+		t.Fatalf("recorded %d samples, want %d", len(samples), len(payloads))
+	}
+	for i, want := range payloads {
+		got := samples[i]
+		if len(got) != len(want) {
+			t.Errorf("sample %d: got %d bytes, want %d", i, len(got), len(want))
+		} else if !bytes.Equal(got, want) {
+			t.Errorf("sample %d: got %x, want %x", i, got, want)
 		}
 	}
 }
