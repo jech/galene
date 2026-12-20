@@ -145,8 +145,8 @@ async function initI18n() {
  */
 function i18nPlural(count) {
     try {
-        let IntlAny = /** @type {any} */ (Intl);
-        return new IntlAny.PluralRules(i18nLocale).select(count);
+        /** @ts-ignore */
+        return new Intl.PluralRules(i18nLocale).select(count);
     } catch(e) {
         return count === 1 ? 'one' : 'other';
     }
