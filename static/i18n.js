@@ -79,6 +79,15 @@ function i18nCandidates() {
     if(lang) {
         add(lang);
     }
+    const galeneWindow = /** @type {Window & {
+        galeneLanguage?: string|string[]
+    }} */ (window);
+    if(galeneWindow.galeneLanguage) {
+        const languages = Array.isArray(galeneWindow.galeneLanguage)
+            ? galeneWindow.galeneLanguage
+            : [galeneWindow.galeneLanguage];
+        languages.forEach(t => add(t));
+    }
     if(typeof navigator !== 'undefined' && navigator.languages) {
         for(let i = 0; i < navigator.languages.length; i++)
             add(navigator.languages[i]);
