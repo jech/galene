@@ -83,11 +83,7 @@ func collect(keys map[string]bool, path string) error {
 	return nil
 }
 
-func main() {
-	prune := flag.Bool("prune", true,
-		"remove keys that are no longer present in the sources")
-	flag.Parse()
-
+func extract(staticRoot, outfile string, prune bool) (int, int, int, error) {
 	keys := map[string]bool{}
 
 	err := filepath.WalkDir(staticRoot,
@@ -109,15 +105,13 @@ func main() {
 			return collect(keys, path)
 		})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "extract-i18n:", err)
-		os.Exit(1)
+		return 0, 0, 0, err
 	}
 
 	existing := map[string]string{}
 	if data, err := os.ReadFile(outfile); err == nil {
 		if err := json.Unmarshal(data, &existing); err != nil {
-			fmt.Fprintln(os.Stderr, "extract-i18n:", err)
-			os.Exit(1)
+			return 0, 0, 0, err
 		}
 	}
 
@@ -146,7 +140,7 @@ func main() {
 	}
 
 	removed := 0
-	if *prune {
+	if prune {
 		for k := range existing {
 			if !keep[k] {
 				delete(existing, k)
@@ -157,20 +151,31 @@ func main() {
 
 	ordered, err := json.MarshalIndent(existing, "", "    ")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "extract-i18n:", err)
-		os.Exit(1)
+		return 0, 0, 0, err
 	}
 	ordered = append(ordered, '\n')
 
 	if err := os.MkdirAll(filepath.Dir(outfile), 0o755); err != nil {
-		fmt.Fprintln(os.Stderr, "extract-i18n:", err)
-		os.Exit(1)
+		return 0, 0, 0, err
 	}
 	if err := os.WriteFile(outfile, ordered, 0o644); err != nil {
+		return 0, 0, 0, err
+	}
+
+	return len(existing), added, removed, nil
+}
+
+func main() {
+	prune := flag.Bool("prune", true,
+		"remove keys that are no longer present in the sources")
+	flag.Parse()
+
+	count, added, removed, err := extract(staticRoot, outfile, *prune)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "extract-i18n:", err)
 		os.Exit(1)
 	}
 
 	fmt.Printf("extract-i18n: %d keys, %d added, %d removed\n",
-		len(existing), added, removed)
+		count, added, removed)
 }
