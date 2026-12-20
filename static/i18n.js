@@ -78,12 +78,13 @@ function i18nCandidates() {
     let lang = i18nParamLang || parms.get('lang');
     if(lang) {
         add(lang);
-    } else if(typeof navigator !== 'undefined' && navigator.languages) {
+    }
+    if(typeof navigator !== 'undefined' && navigator.languages) {
         for(let i = 0; i < navigator.languages.length; i++)
             add(navigator.languages[i]);
-    }
-    if(typeof navigator !== 'undefined' && navigator.language)
+    } else if(typeof navigator !== 'undefined' && navigator.language) {
         add(navigator.language);
+    }
     add(i18nDefaultLocale);
     return candidates;
 }
