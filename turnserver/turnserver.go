@@ -4,23 +4,35 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/pion/turn/v5"
 	"github.com/pion/webrtc/v4"
 )
 
-var username string
-var password string
+const credentialsRotationInterval = 24 * time.Hour
+
+var usernameCounter atomic.Uint32
+
 var Address string
 
+type credentials struct {
+	username string
+	password string
+}
+
 var server struct {
-	mu        sync.Mutex
-	addresses []net.Addr
-	server    *turn.Server
+	mu                          sync.Mutex
+	addresses                   []net.Addr
+	server                      *turn.Server
+	oldCredentials, credentials credentials
+	credentialsTime             time.Time
 }
 
 func publicAddresses() ([]net.IP, error) {
@@ -92,6 +104,44 @@ func listener(a net.IP, port int, relay net.IP) (*turn.PacketConnConfig, *turn.L
 	return pcc, lc
 }
 
+func makeCredentials() (credentials, error) {
+	username := fmt.Sprintf("galene%v", usernameCounter.Add(1))
+
+	buf := make([]byte, 6)
+	_, err := rand.Read(buf)
+	if err != nil {
+		return credentials{}, err
+	}
+	password, err := base64.RawStdEncoding.EncodeToString(buf), nil
+	if err != nil {
+		return credentials{}, err
+	}
+	return credentials{
+		username: username,
+		password: password,
+	}, nil
+}
+
+// called with server locked
+func rotateCredentials() error {
+	newCredentials, err := makeCredentials()
+	if err != nil {
+		return err
+	}
+	server.oldCredentials = server.credentials
+	server.credentials = newCredentials
+	server.credentialsTime = time.Now()
+	return nil
+}
+
+// called with server locked
+func maybeRotateCredentials() error {
+	if time.Since(server.credentialsTime) > credentialsRotationInterval {
+		return rotateCredentials()
+	}
+	return nil
+}
+
 func Start() error {
 	server.mu.Lock()
 	defer server.mu.Unlock()
@@ -113,16 +163,15 @@ func Start() error {
 		return err
 	}
 
-	username = "galene"
-	buf := make([]byte, 6)
-	_, err = rand.Read(buf)
+	server.oldCredentials, err = makeCredentials()
 	if err != nil {
 		return err
 	}
-
-	buf2 := make([]byte, 8)
-	base64.RawStdEncoding.Encode(buf2, buf)
-	password = string(buf2)
+	server.credentials, err = makeCredentials()
+	if err != nil {
+		return err
+	}
+	server.credentialsTime = time.Now()
 
 	var lcs []turn.ListenerConfig
 	var pccs []turn.PacketConnConfig
@@ -189,7 +238,20 @@ func Start() error {
 	server.server, err = turn.NewServer(turn.ServerConfig{
 		Realm: "galene.org",
 		AuthHandler: func(ra *turn.RequestAttributes) (string, []byte, bool) {
-			if ra.Username != username || ra.Realm != "galene.org" {
+			if ra.Realm != "galene.org" {
+				return "", nil, false
+			}
+			var password string
+			server.mu.Lock()
+			maybeRotateCredentials()
+			if ra.Username == server.credentials.username {
+				password = server.credentials.password
+			} else if ra.Username == server.oldCredentials.username {
+				password = server.oldCredentials.password
+			}
+			server.mu.Unlock()
+
+			if password == "" {
 				return "", nil, false
 			}
 			return ra.Username, turn.GenerateAuthKey(ra.Username, ra.Realm, password), true
@@ -214,6 +276,8 @@ func ICEServers() []webrtc.ICEServer {
 		return nil
 	}
 
+	maybeRotateCredentials()
+
 	var urls []string
 	for _, a := range server.addresses {
 		switch a := a.(type) {
@@ -229,8 +293,8 @@ func ICEServers() []webrtc.ICEServer {
 	return []webrtc.ICEServer{
 		{
 			URLs:       urls,
-			Username:   username,
-			Credential: password,
+			Username:   server.credentials.username,
+			Credential: server.credentials.password,
 		},
 	}
 
