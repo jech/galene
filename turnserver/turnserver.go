@@ -53,9 +53,11 @@ func publicAddresses() ([]net.IP, error) {
 			if !a.IsGlobalUnicast() {
 				continue
 			}
-			if a[0] == 10 ||
-				a[0] == 172 && a[1] >= 16 && a[1] < 32 ||
-				a[0] == 192 && a[1] == 168 {
+			if a.IsPrivate() {
+				continue
+			}
+			// CGNAT
+			if a[0] == 100 && a[1] >= 64 && a[1] <= 127 {
 				continue
 			}
 			as = append(as, a)
