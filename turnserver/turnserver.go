@@ -21,6 +21,7 @@ const credentialsRotationInterval = 24 * time.Hour
 var usernameCounter atomic.Uint32
 
 var Address string
+var AllowPrivatePeer bool
 
 type credentials struct {
 	username string
@@ -88,6 +89,7 @@ func listener(a net.IP, port int, relay net.IP) (*turn.PacketConnConfig, *turn.L
 		pcc = &turn.PacketConnConfig{
 			PacketConn:            p,
 			RelayAddressGenerator: g,
+			PermissionHandler:     permissionHandler,
 		}
 	} else {
 		log.Printf("TURN: listenPacket(%v): %v", s, err)
@@ -98,12 +100,27 @@ func listener(a net.IP, port int, relay net.IP) (*turn.PacketConnConfig, *turn.L
 		lc = &turn.ListenerConfig{
 			Listener:              l,
 			RelayAddressGenerator: g,
+			PermissionHandler:     permissionHandler,
 		}
 	} else {
 		log.Printf("TURN: listen(%v): %v", s, err)
 	}
 
 	return pcc, lc
+}
+
+// permissionHandler rejects local and private addresses.
+// It does not reject CGNAT.
+func permissionHandler(client net.Addr, peer net.IP) bool {
+	if !peer.IsGlobalUnicast() {
+		return false
+	}
+
+	if !AllowPrivatePeer && peer.IsPrivate() {
+		return false
+	}
+
+	return true
 }
 
 func makeCredentials() (credentials, error) {

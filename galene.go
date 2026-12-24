@@ -51,6 +51,8 @@ func main() {
 		"require use of TURN relays for all media traffic")
 	flag.StringVar(&turnserver.Address, "turn", "auto",
 		"built-in TURN server `address` (\"\" to disable)")
+	flag.BoolVar(&turnserver.AllowPrivatePeer, "turn-private", false,
+		"allow TURN relaying to private addresses")
 	flag.Parse()
 
 	if udpRange != "" {
