@@ -98,7 +98,8 @@ func TestPrometheus(t *testing.T) {
 	}()
 
 	addFakeClient(t, "public-group", "alice",
-		[]Track{{Bitrate: 1000, Loss: 0.1, Jitter: Duration(ms)}},
+		[]Track{{Bitrate: 1000, Loss: 0.1, Jitter: Duration(ms),
+			PacketsExpected: 50, PacketsReceived: 45}},
 		[]Track{{Bitrate: 3000, Rtt: Duration(2 * ms)}})
 	addFakeClient(t, "public-group", "bob", nil, nil)
 	addFakeClient(t, "secret-one", "carol",
@@ -142,6 +143,10 @@ func TestPrometheus(t *testing.T) {
 		`galene_tracks{` + priv + `,direction="up"} 3`,
 		`galene_tracks{` + priv + `,direction="down"} 0`,
 		`galene_bitrate_bits_per_second{` + priv + `,direction="up"} 12000`,
+		`galene_packets_expected_total{` + pub + `} 50`,
+		`galene_packets_received_total{` + pub + `} 45`,
+		`galene_packets_received_total{visibility="public",group="empty-public"} 0`,
+		`galene_packets_received_total{` + priv + `} 0`,
 		`galene_track_bitrate_bits_per_second_min{` + priv + `,direction="up"} 2000`,
 		`galene_track_bitrate_bits_per_second_avg{` + priv + `,direction="up"} 4000`,
 		`galene_track_bitrate_bits_per_second_max{` + priv + `,direction="up"} 6000`,
@@ -160,5 +165,39 @@ func TestPrometheus(t *testing.T) {
 	}
 	if strings.Contains(out, `galene_track_rtt_seconds_avg{`+pub+`,direction="up"}`) {
 		t.Errorf("Unexpected RTT for up tracks")
+	}
+}
+
+func TestPacketCounter(t *testing.T) {
+	var p packetCounter
+	a := trackKey{"g", "a", "c", 0}
+	b := trackKey{"g", "b", "c", 0}
+	type counts map[trackKey][2]uint32
+
+	for i, step := range []struct {
+		tracks             counts
+		expected, received uint64
+	}{
+		{counts{}, 0, 0},
+		{counts{a: {100, 90}}, 100, 90},
+		{counts{a: {150, 140}, b: {10, 10}}, 160, 150},
+		// a track going away doesn't decrease the counter
+		{counts{b: {20, 15}}, 170, 155},
+		{counts{b: {20, 15}}, 170, 155},
+		// the same key again, first after an absence, then immediately
+		{counts{a: {30, 30}, b: {20, 15}}, 200, 185},
+		{counts{a: {5, 4}, b: {20, 15}}, 205, 189},
+	} {
+		p.begin()
+		for k, v := range step.tracks {
+			p.add(k, &Track{
+				PacketsExpected: v[0], PacketsReceived: v[1],
+			})
+		}
+		if p.total.expected != step.expected ||
+			p.total.received != step.received {
+			t.Errorf("Step %v: got %v, expected %v %v", i,
+				p.total, step.expected, step.received)
+		}
 	}
 }

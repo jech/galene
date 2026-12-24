@@ -232,6 +232,9 @@ metrics are exported:
  - `galene_connections`, `galene_tracks`: the number of WebRTC connections
    and tracks;
  - `galene_bitrate_bits_per_second`: the total bitrate of all tracks;
+ - `galene_packets_expected_total`, `galene_packets_received_total`: the
+   number of packets that the server should have received from clients, and
+   the number that it did receive;
  - `galene_track_bitrate_bits_per_second_*`,
    `galene_track_loss_ratio_*`, `galene_track_jitter_seconds_*`,
    `galene_track_rtt_seconds_*`: the minimum (`_min`), average (`_avg`),
@@ -242,8 +245,19 @@ metrics are exported:
 The metrics about connections and tracks carry a label `direction`, which
 is `up` for media sent by clients to the server, and `down` for media sent
 by the server to clients.  The round-trip time is only known for down
-tracks.  Packet loss is computed over the lifetime of the connection for
-up tracks, and from recent receiver reports for down tracks.
+tracks.  Packet loss is computed over at most the last second for up
+tracks, and from recent receiver reports for down tracks.  Media received
+over WHIP is included in the `up` direction.
+
+Since the loss ratio of up tracks only covers the last second, it misses
+most losses if the scrape interval is longer than that.  The packet counters
+don't have this problem; the average loss over five minutes is given by:
+
+    1 - rate(galene_packets_received_total[5m])
+      / rate(galene_packets_expected_total[5m])
+
+A lost packet is counted as lost even if it is later retransmitted.
+Packets received after the last scrape before a track ends are not counted.
 
 The metrics are computed from data that the server maintains anyway, and
 only when the endpoint is accessed, so there is no cost when the server is

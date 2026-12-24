@@ -56,6 +56,11 @@ type Track struct {
 	Loss       float64  `json:"loss"`
 	Rtt        Duration `json:"rtt,omitempty"`
 	Jitter     Duration `json:"jitter,omitempty"`
+
+	// Packets expected and received since the track was created, only
+	// set for up tracks.  Used by the Prometheus exporter.
+	PacketsExpected uint32 `json:"-"`
+	PacketsReceived uint32 `json:"-"`
 }
 
 func getClient(c group.Client) *Client {

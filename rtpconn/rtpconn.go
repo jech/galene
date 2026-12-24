@@ -932,7 +932,7 @@ func maxUpBitrate(t *rtpUpTrack) uint64 {
 func sendUpRTCP(up *rtpUpConnection) error {
 	tracks := up.getTracks()
 
-	if len(up.tracks) == 0 {
+	if len(tracks) == 0 {
 		state := up.pc.ConnectionState()
 		if state == webrtc.PeerConnectionStateClosed {
 			return io.ErrClosedPipe
@@ -942,7 +942,7 @@ func sendUpRTCP(up *rtpUpConnection) error {
 
 	now := rtptime.Jiffies()
 
-	reports := make([]rtcp.ReceptionReport, 0, len(up.tracks))
+	reports := make([]rtcp.ReceptionReport, 0, len(tracks))
 	for _, t := range tracks {
 		updateUpTrack(t)
 		stats := t.cache.GetStats(true)

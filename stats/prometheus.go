@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jech/galene/group"
@@ -79,6 +80,53 @@ func (d *directionMetrics) addConns(conns []Conn) {
 	}
 }
 
+type packetCounts struct {
+	expected, received uint64
+}
+
+type trackKey struct {
+	group, client, conn string
+	index               int
+}
+
+// packetCounter accumulates the packet counts of a set of tracks.  The
+// sum of the counts of the current tracks decreases whenever a track goes
+// away, which Prometheus would mistake for a counter reset.  We therefore
+// add up the increments that we see at each scrape.  Packets received
+// between the last scrape and the end of a track are not counted.
+type packetCounter struct {
+	total packetCounts
+	// the counts at the previous and at the current scrape
+	last, current map[trackKey]packetCounts
+}
+
+func (p *packetCounter) begin() {
+	p.last = p.current
+	p.current = make(map[trackKey]packetCounts)
+}
+
+func (p *packetCounter) add(key trackKey, t *Track) {
+	v := packetCounts{
+		expected: uint64(t.PacketsExpected),
+		received: uint64(t.PacketsReceived),
+	}
+	last := p.last[key]
+	if v.expected < last.expected || v.received < last.received {
+		// a new track with the same key
+		last = packetCounts{}
+	}
+	p.total.expected += v.expected - last.expected
+	p.total.received += v.received - last.received
+	p.current[key] = v
+}
+
+// packetCounters contains the state that is kept between scrapes, indexed
+// by public group name.  The private aggregate has an empty name.
+var packetCounters struct {
+	mu     sync.Mutex
+	groups map[string]*packetCounter
+}
+
 type groupMetrics struct {
 	// the group name, empty for the private aggregate
 	name string
@@ -88,6 +136,7 @@ type groupMetrics struct {
 	active   int
 	clients  int
 	up, down directionMetrics
+	packets  *packetCounter
 }
 
 func (m *groupMetrics) addGroup(g *group.Group) {
@@ -100,11 +149,20 @@ func (m *groupMetrics) addGroup(g *group.Group) {
 		cs := getClient(c)
 		m.up.addConns(cs.Up)
 		m.down.addConns(cs.Down)
+		for _, conn := range cs.Up {
+			for i := range conn.Tracks {
+				m.packets.add(
+					trackKey{g.Name(), cs.Id, conn.Id, i},
+					&conn.Tracks[i],
+				)
+			}
+		}
 	}
 }
 
 var labelEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)
 
+// getMetrics must be called with packetCounters.mu held.
 func getMetrics() []*groupMetrics {
 	var gs []*group.Group
 	// Range holds the global group lock, don't do any work here.
@@ -113,7 +171,22 @@ func getMetrics() []*groupMetrics {
 		return true
 	})
 
-	private := &groupMetrics{labels: `visibility="private"`}
+	// groups that no longer exist are dropped
+	counters := make(map[string]*packetCounter)
+	getCounter := func(name string) *packetCounter {
+		p := packetCounters.groups[name]
+		if p == nil {
+			p = &packetCounter{}
+		}
+		p.begin()
+		counters[name] = p
+		return p
+	}
+
+	private := &groupMetrics{
+		labels:  `visibility="private"`,
+		packets: getCounter(""),
+	}
 	var public []*groupMetrics
 	for _, g := range gs {
 		if g.Description().Public {
@@ -121,6 +194,7 @@ func getMetrics() []*groupMetrics {
 				name: g.Name(),
 				labels: `visibility="public",group="` +
 					labelEscaper.Replace(g.Name()) + `"`,
+				packets: getCounter(g.Name()),
 			}
 			m.addGroup(g)
 			public = append(public, m)
@@ -128,6 +202,8 @@ func getMetrics() []*groupMetrics {
 			private.addGroup(g)
 		}
 	}
+	packetCounters.groups = counters
+
 	sort.Slice(public, func(i, j int) bool {
 		return public[i].name < public[j].name
 	})
@@ -151,6 +227,13 @@ func (w metricsWriter) gauge(name, help string, ms []*groupMetrics, f func(*grou
 	w.header(name, "gauge", help)
 	for _, m := range ms {
 		w.sample(name, m.labels, f(m))
+	}
+}
+
+func (w metricsWriter) counter(name, help string, ms []*groupMetrics, f func(*groupMetrics) uint64) {
+	w.header(name, "counter", help)
+	for _, m := range ms {
+		w.sample(name, m.labels, float64(f(m)))
 	}
 }
 
@@ -197,6 +280,9 @@ func (w metricsWriter) summaryGauges(name, help string, ms []*groupMetrics, f fu
 // WritePrometheus writes the server metrics in the Prometheus text
 // exposition format.
 func WritePrometheus(out io.Writer) error {
+	packetCounters.mu.Lock()
+	defer packetCounters.mu.Unlock()
+
 	ms := getMetrics()
 	w := metricsWriter{bufio.NewWriter(out)}
 
@@ -224,6 +310,16 @@ func WritePrometheus(out io.Writer) error {
 		"Total bitrate of all tracks.",
 		ms, func(d *directionMetrics) float64 {
 			return d.bitrate.sum
+		})
+	w.counter("galene_packets_expected_total",
+		"Packets that clients should have sent to the server.",
+		ms, func(m *groupMetrics) uint64 {
+			return m.packets.total.expected
+		})
+	w.counter("galene_packets_received_total",
+		"Packets received by the server from clients.",
+		ms, func(m *groupMetrics) uint64 {
+			return m.packets.total.received
 		})
 	w.summaryGauges("galene_track_bitrate_bits_per_second",
 		"per-track bitrate.",
