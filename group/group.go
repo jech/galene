@@ -696,6 +696,25 @@ func AddClient(group string, c Client, creds ClientCredentials) (*Group, error) 
 	return g, nil
 }
 
+// Checks if the client credentials are correct for a group.
+// This only checks the credentials, it ignores group expiry times,
+// locked status, etc.
+func ClientCredentialsAuthorised(group string, creds ClientCredentials) bool {
+	g, err := Add(group, nil)
+	if err != nil {
+		return false
+	}
+
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	_, _, err = g.description.GetPermission(g.name, creds)
+	if err != nil {
+		return false
+	}
+
+	return true
+}
+
 // called locked
 func autoLockKick(g *Group) {
 	if !(g.description.Autolock && g.locked == nil) &&

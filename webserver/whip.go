@@ -155,13 +155,24 @@ func whipEndpointHandler(w http.ResponseWriter, r *http.Request) {
 
 	CheckOrigin(w, r, false)
 
+	whip := "whip"
+
 	if r.Method == "OPTIONS" {
 		w.Header().Set("Access-Control-Allow-Methods", "OPTIONS, POST")
 		w.Header().Set("Access-Control-Allow-Headers",
 			"Authorization, Content-Type",
 		)
 		w.Header().Set("Access-Control-Expose-Headers", "Link")
-		whipICEServers(w)
+		// do not give out ICE credential unless the client is
+		// authorised to join the group
+		token := parseBearerToken(r.Header.Get("Authorization"))
+		creds := group.ClientCredentials{
+			Username: &whip,
+			Token:    token,
+		}
+		if group.ClientCredentialsAuthorised(g.Name(), creds) {
+			whipICEServers(w)
+		}
 		return
 	}
 
@@ -186,7 +197,6 @@ func whipEndpointHandler(w http.ResponseWriter, r *http.Request) {
 
 	token := parseBearerToken(r.Header.Get("Authorization"))
 
-	whip := "whip"
 	creds := group.ClientCredentials{
 		Username: &whip,
 		Token:    token,
