@@ -1154,6 +1154,9 @@ func handleAction(c *webClient, a any) error {
 		}
 
 	case pushClientAction:
+		if c.group == nil {
+		    return nil
+		}		
 		if a.group != c.group.Name() {
 			log.Printf("got client for wrong group")
 			return nil
