@@ -654,7 +654,7 @@ textarea.form-reply {
     color: #d03e3e
 }
 
-.muted:hover, .muted label:hover {
+.muted:hover, .muted:hover label {
     color: #d03e3e
 }
 
