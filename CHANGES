@@ -1,3 +1,19 @@
+Galene 1.2.3 (unreleased)
+
+  * Fixed a bug in the diskwriter that could incorrectly include padding in
+    the written data.  Thanks to Zhao Zuhong.
+  * Fixed a couple of data races, one of which could lead to a server crash.
+    Thanks to Kirill Bezrukov.
+  * Rotate the TURN credentials every 24 hours.
+  * Do not automatically run the TURN server on CGNAT addresses.  This is
+    an incompatible change.
+  * Do not allow TURN relaying to localhost and private addresses.  This
+    is an incompatible change.  Please use the "-turn-private"
+    command-line option if this causes problems.
+  * Do not give out ICE information on unauthenticated WHIP OPTIONS
+    requests.
+  * Minor cosmetic changes to the user interface.
+
 9 November 2026: Galene 1.2.2
 
   * Fixed camera selection in the camera test on Firefox.
