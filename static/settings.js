@@ -25,6 +25,7 @@
  * @property {boolean} [localMute]
  * @property {string} [video]
  * @property {string} [audio]
+ * @property {string} [speaker]
  * @property {string} [simulcast]
  * @property {string} [send]
  * @property {string} [request]
