@@ -1,4 +1,4 @@
-Galene 1.2.3 (unreleased)
+28 December 2026: Galene 1.2.3
 
   * Fixed a bug in the diskwriter that could incorrectly include padding in
     the written data.  Thanks to Zhao Zuhong.
