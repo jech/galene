@@ -126,7 +126,7 @@ func permissionHandler(client net.Addr, peer net.IP) bool {
 func makeCredentials() (credentials, error) {
 	username := fmt.Sprintf("galene%v", usernameCounter.Add(1))
 
-	buf := make([]byte, 6)
+	buf := make([]byte, 16)
 	_, err := rand.Read(buf)
 	if err != nil {
 		return credentials{}, err
