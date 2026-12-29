@@ -590,6 +590,8 @@ func recordingsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	cspHeader(w, "")
+
 	if len(r.URL.Path) < 12 || r.URL.Path[:12] != "/recordings/" {
 		internalError(w, "reconrdingsHandler: this shouldn't happen")
 		return
