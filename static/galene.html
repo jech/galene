@@ -19,6 +19,7 @@
   <body class="galene">
     <main id="main" class="stage">
       <div class="video-container" id="video-container">
+        <div id="people" class="people-strip"></div>
         <div id="peers" class="peers"></div>
         <div id="stage-empty" class="stage-empty">
           <i class="fas fa-video stage-empty-icon" aria-hidden="true"></i>
@@ -57,11 +58,11 @@
           <span class="dock-label">Mute</span>
           <span class="level-meter"><i></i></span>
         </button>
-        <button id="presentbutton" class="dock-button dock-accent invisible" title="Start camera and microphone">
+        <button id="presentbutton" class="dock-button invisible" title="Turn the camera on">
           <span class="dock-icon"><i class="fas fa-video" aria-hidden="true"></i></span>
           <span class="dock-label">Camera</span>
         </button>
-        <button id="unpresentbutton" class="dock-button dock-danger invisible" title="Turn the camera off">
+        <button id="unpresentbutton" class="dock-button active invisible" title="Turn the camera off">
           <span class="dock-icon"><i class="fas fa-video-slash" aria-hidden="true"></i></span>
           <span class="dock-label">Camera off</span>
         </button>
@@ -159,6 +160,8 @@
         </div>
       </div>
 
+      <div id="toasts" class="toasts"></div>
+
       <aside id="sidebarnav" class="panel panel-right invisible" aria-label="Settings">
       <div class="panel-header">
         <h2 class="panel-title">Settings</h2>
@@ -182,27 +185,37 @@
         <div id="mediaoptions" class="invisible">
           <fieldset>
             <legend>Media</legend>
-            <label for="videoselect">Camera</label>
-            <select id="videoselect" class="select">
-              <option value="">off</option>
-            </select>
-            <label for="audioselect">Microphone</label>
-            <select id="audioselect" class="select">
-              <option value="">off</option>
-            </select>
-            <label class="checkbox">
+            <div class="setting"
+                 title="Camera to send.  Choose off to stop sending video while keeping the microphone.">
+              <label for="videoselect">Camera</label>
+              <select id="videoselect" class="select">
+                <option value="">off</option>
+              </select>
+            </div>
+            <div class="setting"
+                 title="Microphone to send.  Choose off to stop sending audio.">
+              <label for="audioselect">Microphone</label>
+              <select id="audioselect" class="select">
+                <option value="">off</option>
+              </select>
+            </div>
+            <label class="checkbox"
+                   title="Flip your own preview horizontally, the way a mirror does.  Other participants are unaffected.">
               <input id="mirrorbox" type="checkbox" checked/>
               <span>Mirror view</span>
             </label>
-            <label class="checkbox">
+            <label class="checkbox"
+                   title="Send your camera as a document: the encoder is told to favour sharpness over motion and the camera is opened in high resolution, so that written text stays legible.  Useful when filming a whiteboard.">
               <input id="blackboardbox" type="checkbox"/>
               <span>Blackboard mode</span>
             </label>
-            <label class="checkbox">
+            <label class="checkbox"
+                   title="Ask the browser to remove background noise from your microphone.  Turn it off for music or when it damages your voice.">
               <input id="preprocessingbox" type="checkbox" checked/>
               <span>Noise suppression</span>
             </label>
-            <label class="checkbox">
+            <label class="checkbox"
+                   title="Send audio at 128 kbit/s instead of about 32 kbit/s.  Uses four times the bandwidth, only useful for music.">
               <input id="hqaudiobox" type="checkbox"/>
               <span>High-quality audio</span>
             </label>
@@ -211,13 +224,15 @@
 
         <fieldset>
           <legend>Quality</legend>
-          <form id="filterform">
+          <form id="filterform" class="setting"
+                title="Video effect applied to your camera before it is sent.  Some filters need the MediaPipe library.">
             <label for="filterselect">Filter</label>
             <select id="filterselect" class="select">
               <option value="" selected>none</option>
             </select>
           </form>
-          <form id="sendform">
+          <form id="sendform" class="setting"
+                title="Upper bound on the video bitrate you send.  Lowest is about 150 kbit/s, normal about 700 kbit/s, unlimited lets the encoder use what the network allows.">
             <label for="sendselect">Send</label>
             <select id="sendselect" class="select">
               <option value="lowest">lowest</option>
@@ -226,7 +241,8 @@
               <option value="unlimited">unlimited</option>
             </select>
           </form>
-          <form id="simulcastform">
+          <form id="simulcastform" class="setting"
+                title="Send two versions of your video, a high one and a half-resolution low one, so that each receiver gets the quality it can handle.  Auto switches it on only when more than two people are in the call and your send bitrate is high enough.">
             <label for="simulcastselect">Simulcast</label>
             <select id="simulcastselect" class="select">
               <option value="off">off</option>
@@ -234,7 +250,8 @@
               <option value="on">on</option>
             </select>
           </form>
-          <form id="requestform">
+          <form id="requestform" class="setting"
+                title="What you ask the server to send you.  Audio only saves bandwidth, low quality keeps small tiles sharp, everything is the normal setting.">
             <label for="requestselect">Receive</label>
             <select id="requestselect" class="select">
               <option value="">nothing</option>
@@ -244,11 +261,13 @@
               <option value="everything" selected>everything</option>
             </select>
           </form>
-          <label class="checkbox">
+          <label class="checkbox"
+                 title="Ask the server for the audio level of every remote participant, and highlight whoever is speaking.  Uses a little bandwidth.">
             <input id="activitybox" type="checkbox" checked/>
             <span>Speaking indicator</span>
           </label>
-          <label class="checkbox">
+          <label class="checkbox"
+                 title="Give a tile to the participants who send audio but no video.  Turn it off to see only the cameras.">
             <input id="displayallbox" type="checkbox" checked/>
             <span>Show audio-only participants</span>
           </label>
@@ -266,19 +285,14 @@
           </span>
         </div>
         <div class="controls-button controls-right">
+          <span class="sendfile" title="Send a file to this user">
+            <i class="fas fa-upload" aria-hidden="true"></i>
+          </span>
           <span class="pip" title="Picture In Picture">
             <i class="far fa-clone" aria-hidden="true"></i>
           </span>
           <span class="fullscreen" title="Fullscreen">
             <i class="fas fa-expand" aria-hidden="true"></i>
-          </span>
-        </div>
-      </div>
-    </div>
-    <div id="topvideocontrols-template" class="invisible">
-      <div class="top-video-controls">
-        <div class="controls-button controls-right">
-          <span class="close-icon video-stop" title="Stop video">
           </span>
         </div>
       </div>

@@ -13,6 +13,7 @@
     --z-panel: 60;
     --z-login: 70;
     --z-context-menu: 80;
+    --z-toast: 90;
 
     /* Vertical space kept free for the top bar and the dock. */
     --chrome-top: 56px;
@@ -46,7 +47,40 @@ body.galene { overflow: hidden; }
 .video-container {
     position: absolute;
     inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding: var(--chrome-top) var(--gap) var(--chrome-bottom);
     background: radial-gradient(circle at 50% 25%, #131b26 0%, #080b10 70%);
+}
+
+/* Participants without video, either as the only thing on screen or as a
+   scrollable row above the videos. */
+.people-strip {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    gap: var(--gap);
+    flex: 1;
+    min-height: 0;
+    align-content: safe center;
+    overflow-y: auto;
+    z-index: var(--z-peers);
+}
+
+.has-videos .people-strip {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    padding-bottom: var(--gap);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+}
+
+.has-videos .people-strip .peer {
+    flex: none;
+    width: 120px;
+    aspect-ratio: 1;
 }
 
 .peers {
@@ -54,12 +88,15 @@ body.galene { overflow: hidden; }
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
     gap: var(--gap);
-    padding: var(--chrome-top) var(--gap) var(--chrome-bottom);
-    height: 100%;
+    flex: 1;
+    min-height: 0;
     align-content: safe center;
     overflow-y: auto;
     z-index: var(--z-peers);
 }
+
+/* An empty container must not steal room from the other one. */
+.people-strip:empty, .peers:empty { display: none; }
 
 .peer {
     position: relative;
@@ -103,6 +140,25 @@ body.galene { overflow: hidden; }
 
 .peer-audioonly .media { display: none; }
 
+/* A raised hand is shown in the corner of the peer's tile. */
+.peer-raised::after {
+    content: "\f256";
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-family: "Font Awesome 6 Free";
+    font-size: .82rem;
+    font-weight: 900;
+    z-index: var(--z-video-label);
+}
+
 .peer-audioonly::before {
     content: attr(data-initials);
     display: grid;
@@ -142,6 +198,17 @@ body.galene { overflow: hidden; }
 /* Lift the name badge while the tile controls are on screen. */
 .peer:hover > .video-controls ~ .label,
 .peer:focus-within > .video-controls ~ .label { bottom: 48px; }
+
+/* A struck-through microphone next to the name says the peer is muted. */
+.peer-muted .label::after {
+    content: "\f131";
+    display: inline-block;
+    margin-left: 6px;
+    font-family: "Font Awesome 6 Free";
+    font-size: .72rem;
+    font-weight: 900;
+    opacity: .8;
+}
 
 .label::before {
     content: "";
@@ -303,21 +370,17 @@ body.galene { overflow: hidden; }
 
 .dock-icon { display: grid; place-items: center; font-size: 1.05rem; }
 
-.dock-accent { background: var(--accent); color: #fff; }
-.dock-accent:hover { background: var(--accent-strong); }
-
-.dock-danger { background: rgb(239 75 92 / 15%); color: #ff909a; }
-.dock-danger:hover { background: rgb(239 75 92 / 28%); }
-
 .dock-leave { background: var(--danger); color: #fff; }
 .dock-leave:hover { background: #d93b4c; }
 
-.dock-button.muted { background: rgb(239 75 92 / 20%); color: #ff9aa3; }
-.dock-button.muted:hover { background: rgb(239 75 92 / 30%); }
+/* Toggled-on states, one accent color for all of them: camera on,
+   microphone live, hand raised, screen shared. */
+.dock-button.active {
+    background: var(--accent);
+    color: #fff;
+}
 
-/* Toggled-on dock buttons, such as a raised hand. */
-.dock-button.active { background: var(--amber); color: #1a1205; }
-.dock-button.active:hover { background: #ffc65c; }
+.dock-button.active:hover { background: var(--accent-strong); }
 
 /* Meter next to the microphone, driven by --mic-level. */
 .level-meter {
@@ -460,18 +523,17 @@ body.galene { overflow: hidden; }
     text-overflow: ellipsis;
 }
 
-.user-entry.user-status-raisehand .user-name { color: var(--amber); }
+.user-entry.user-status-raisehand .user-name { color: var(--accent); }
 
+/* Status icons use the same accent as the toggled-on dock buttons. */
 .user-icons {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     flex: none;
-    color: var(--text-mute);
+    color: var(--accent);
     font-size: .8rem;
 }
-
-.user-icon-hand { color: var(--amber); }
 
 /* Chat */
 
@@ -647,6 +709,10 @@ body.galene { overflow: hidden; }
 /* Settings */
 
 .settings fieldset {
+    /* Rows are spaced by the gap, whatever their kind (dropdown or checkbox). */
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
     margin: 0 0 16px;
     padding: 14px;
     border: 1px solid var(--border);
@@ -666,13 +732,17 @@ body.galene { overflow: hidden; }
 
 .settings label {
     display: block;
-    margin: 12px 0 6px;
+    margin: 0 0 6px;
     font-size: .82rem;
     color: var(--text-dim);
 }
 
-.settings label:first-of-type { margin-top: 0; }
-.settings label.checkbox { display: flex; margin-top: 12px; color: var(--text); }
+/* Each control sits in a row whose tooltip explains the setting. */
+.settings label.checkbox {
+    display: flex;
+    margin: 0;
+    color: var(--text);
+}
 
 .profile {
     display: flex;
@@ -715,7 +785,7 @@ body.galene { overflow: hidden; }
 
 /* Per-tile controls, revealed on hover (always visible on touch) */
 
-.video-controls, .top-video-controls {
+.video-controls {
     position: absolute;
     left: 0;
     right: 0;
@@ -732,18 +802,11 @@ body.galene { overflow: hidden; }
     transition: opacity .18s ease-out;
 }
 
-.top-video-controls {
-    top: 0;
-    bottom: auto;
-    justify-content: flex-end;
-    background: linear-gradient(to bottom, rgb(0 0 0 / 55%), rgb(0 0 0 / 0%));
-}
-
-.peer:hover > .video-controls, .peer:hover > .top-video-controls,
+.peer:hover > .video-controls,
 .peer:focus-within > .video-controls { opacity: 1; }
 
 @media (hover: none) {
-    .video-controls, .top-video-controls { opacity: 1; }
+    .video-controls { opacity: 1; }
     .video-controls ~ .label { bottom: 48px; }
 }
 
@@ -751,15 +814,11 @@ body.galene { overflow: hidden; }
 .controls-left { justify-content: flex-start; }
 .controls-right { justify-content: flex-end; margin-left: auto; }
 
-.video-controls span, .top-video-controls span { cursor: pointer; }
-.video-controls span:hover, .top-video-controls span:hover { color: var(--accent); }
+.video-controls span { cursor: pointer; }
+.video-controls span:hover { color: var(--accent); }
 
 .volume { display: inline-flex; align-items: center; gap: 6px; }
 .volume-slider { width: 64px; accent-color: var(--accent); }
-.video-stop { color: #ff909a; }
-
-.close-icon { font: normal 1em/1 Arial, sans-serif; display: inline-block; }
-.close-icon::before { content: "\2715"; }
 
 /* Captions */
 
@@ -821,21 +880,134 @@ body.galene { overflow: hidden; }
 
 /* File transfers */
 
-.file-progress { margin: 6px 10px; accent-color: var(--accent); }
+/* An offer is a card: what is offered, the answer, then the fine print. */
+.file-offer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-width: 100%;
+}
+
+.file-offer-text {
+    margin: 0;
+    font-size: .88rem;
+    overflow-wrap: anywhere;
+}
+
+.file-offer-actions { display: flex; gap: 8px; }
+
+.offer-button {
+    height: 30px;
+    padding: 0 16px;
+    border: none;
+    border-radius: var(--radius-pill);
+    font: inherit;
+    font-size: .8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background var(--transition), color var(--transition);
+}
+
+.offer-accept { background: var(--accent); color: #fff; }
+.offer-accept:hover { background: var(--accent-strong); }
+
+.offer-reject {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+}
+
+.offer-reject:hover { background: var(--surface-3); color: var(--text); }
+
+.file-offer-status {
+    margin: 0;
+    font-size: .72rem;
+    color: var(--text-mute);
+}
+
+.file-progress {
+    margin: 6px 8px 0 0;
+    vertical-align: middle;
+    accent-color: var(--accent);
+}
+
+/* The notification that mirrors a pending offer. */
+.file-offer-toast {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: 12px;
+}
+
+.file-offer-toast-text { font-size: .86rem; }
 
 .contextualMenu { z-index: var(--z-context-menu); }
 
 /* Toast notifications */
 
-.toastify.error { background: var(--danger); color: #fff; }
-.toastify.error .toast-close { color: #fff; }
-.toastify.warning { background: var(--amber); color: #1a1205; }
-.toastify.warning .toast-close { color: #1a1205; }
-.toastify.info { background: var(--surface-3); color: var(--text); }
-.toastify.info .toast-close { color: var(--text); }
+/* Notifications live inside the stage, below the top bar and above the
+   dock, so that they never cover the chrome. */
+#toasts {
+    position: absolute;
+    top: var(--chrome-top);
+    right: 0;
+    bottom: var(--chrome-bottom);
+    left: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: var(--z-toast);
+}
+
+/* One row: the message takes the space, the close button stays on the
+   right. */
+#toasts .toastify {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: min(380px, calc(100% - 30px));
+    padding: 10px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: .86rem;
+    pointer-events: auto;
+}
+
+#toasts .toast-close {
+    flex: none;
+    margin-left: auto;
+    font-size: 1.1rem;
+    line-height: 1;
+}
+
+/* Chat and file offer toasts are clickable. */
+#toasts .toastify.chat-notification,
+#toasts .toastify.file-offer-notification {
+    border: 1px solid rgb(91 124 250 / 40%);
+    cursor: pointer;
+}
+
+#toasts .toastify.chat-notification .toast-close,
+#toasts .toastify.file-offer-notification .toast-close {
+    color: var(--text-dim);
+}
+
+#toasts .toastify.error { background: var(--danger); color: #fff; }
+#toasts .toastify.error .toast-close { color: #fff; }
+#toasts .toastify.warning { background: var(--amber); color: #1a1205; }
+#toasts .toastify.warning .toast-close { color: #1a1205; }
+#toasts .toastify.info { background: var(--surface-3); color: var(--text); }
+#toasts .toastify.info .toast-close { color: var(--text); }
 
 /* Chrome is only relevant once we are in a call. */
 body:not(.in-call) .topbar, body:not(.in-call) .dock { display: none; }
+
+/* The login card has no top bar, so notifications use the whole stage. */
+body:not(.in-call) #toasts { top: 0; bottom: 0; }
 
 @media only screen and (max-width: 1024px) {
     :root {
@@ -843,8 +1015,11 @@ body:not(.in-call) .topbar, body:not(.in-call) .dock { display: none; }
         --chrome-bottom: 70px;
     }
 
-    .peers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+    .peers, .people-strip {
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+    }
     .peer { aspect-ratio: 4 / 3; }
+    .has-videos .people-strip .peer { width: 92px; }
     .title { max-width: 45vw; }
 
     .dock { bottom: 12px; gap: 6px; padding: 6px; }

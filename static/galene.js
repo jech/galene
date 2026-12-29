@@ -207,8 +207,12 @@ function reflectSettings() {
  * while nobody is publishing anything.
  */
 function updateStage() {
-    let hasmedia = document.getElementById('peers').childElementCount > 0;
-    setVisibility('stage-empty', !hasmedia);
+    let people = document.getElementById('people').childElementCount;
+    let videos = document.getElementById('peers').childElementCount;
+    setVisibility('stage-empty', people + videos === 0);
+    // With videos on screen, people shrink to a scrollable row above them.
+    document.getElementById('video-container')
+        .classList.toggle('has-videos', videos > 0);
     scheduleReconsiderDownRate();
 }
 
@@ -484,16 +488,25 @@ function getVisibility(id) {
 }
 
 /**
+ * Returns true if this browser and our current permissions allow us to
+ * send media.
+ */
+function mayPresent() {
+    return !(typeof RTCPeerConnection === 'undefined') &&
+        ('mediaDevices' in navigator) &&
+        ('getUserMedia' in navigator.mediaDevices) &&
+        !!serverConnection && !!serverConnection.permissions &&
+        serverConnection.permissions.indexOf('present') >= 0;
+}
+
+/**
  * Shows and hides various UI elements depending on the protocol state.
  */
 function setButtonsVisibility() {
     let connected = serverConnection && serverConnection.socket;
     let permissions = serverConnection.permissions;
     let canWebrtc = !(typeof RTCPeerConnection === 'undefined');
-    let canPresent = canWebrtc &&
-        ('mediaDevices' in navigator) &&
-        ('getUserMedia' in navigator.mediaDevices) &&
-        permissions.indexOf('present') >= 0;
+    let canPresent = mayPresent();
     let canShare = canWebrtc &&
         ('mediaDevices' in navigator) &&
         ('getDisplayMedia' in navigator.mediaDevices) &&
@@ -501,6 +514,7 @@ function setButtonsVisibility() {
     let local = findUpMedia('camera');
     let cameraOn = !!local && local.stream !== null &&
         local.stream.getVideoTracks().length > 0;
+    let sharing = !!findUpMedia('screenshare');
 
     // The camera button toggles video only; muting keeps the microphone open.
     setVisibility('presentbutton', canPresent && !cameraOn);
@@ -514,7 +528,15 @@ function setButtonsVisibility() {
                   permissions.indexOf('token') >= 0);
 
     // allow multiple shared documents
-    setVisibility('sharebutton', canShare);
+    setVisibility('sharebutton', canShare || sharing);
+
+    // Sharing is a toggle, so the button shows that it is on.
+    let sharebutton = document.getElementById('sharebutton');
+    sharebutton.classList.toggle('active', sharing);
+    sharebutton.querySelector('.dock-label').textContent =
+        sharing ? 'Stop sharing' : 'Screenshare';
+    sharebutton.title = sharing ?
+        'Stop sharing your screen' : 'Share a screen or window';
 
     setVisibility('mediaoptions', canPresent);
     setVisibility('sendform', canPresent);
@@ -540,11 +562,33 @@ function setLocalMute(mute, reflect) {
         icon.classList.add('fa-microphone');
         button.classList.remove('muted');
     }
-    // The label names the action, the muted style names the state.
+    // The label names the action, the accent color shows that the
+    // microphone is live.
+    button.classList.toggle('active', !mute);
     button.querySelector('.dock-label').textContent = mute ? 'Unmute' : 'Mute';
     button.title = mute ? 'Unmute microphone' : 'Mute microphone';
+    publishMute(mute);
     if(reflect)
         updateSettings({localMute: mute});
+}
+
+/** The mute state we last told the others about. */
+let publishedMute = null;
+
+/**
+ * Tells the other participants whether our microphone is muted.  This goes
+ * through the per-user data of the protocol, so it needs no server support.
+ *
+ * @param {boolean} mute
+ */
+function publishMute(mute) {
+    if(publishedMute === mute)
+        return;
+    if(!serverConnection || !serverConnection.group)
+        return;
+    publishedMute = mute;
+    serverConnection.userAction('setdata', serverConnection.id,
+                                {muted: mute ? true : null});
 }
 
 getSelectElement('videoselect').onchange = function(e) {
@@ -611,7 +655,10 @@ document.getElementById('mutebutton').onclick = async function(e) {
 
 document.getElementById('sharebutton').onclick = function(e) {
     e.preventDefault();
-    addShareMedia();
+    if(findUpMedia('screenshare'))
+        closeUpMedia('screenshare');
+    else
+        addShareMedia();
 };
 
 document.getElementById('broadcastbutton').onclick = function(e) {
@@ -643,6 +690,51 @@ function reflectRaiseHand(raised) {
     button.querySelector('.dock-label').textContent =
         raised ? 'Lower hand' : 'Raise hand';
     button.title = raised ? 'Lower hand' : 'Raise hand';
+}
+
+/**
+ * The user a stream belongs to: our own id for up streams, the remote
+ * user's id for down streams.
+ *
+ * @param {Stream} c
+ */
+function streamUserId(c) {
+    return c.up ? (serverConnection && serverConnection.id) : c.source;
+}
+
+/**
+ * Reads a value published by a user, such as the raised hand or the mute
+ * state.
+ *
+ * @param {string} id - a user id
+ * @param {string} key
+ */
+function userData(id, key) {
+    let u = serverConnection && serverConnection.users &&
+        serverConnection.users[id];
+    return u && u.data ? u.data[key] : undefined;
+}
+
+/**
+ * Sets or clears a class on all the tiles of a user.
+ *
+ * @param {string} id - a user id
+ * @param {string} cls
+ * @param {boolean} on
+ */
+function setTilesClass(id, cls, on) {
+    if(!serverConnection)
+        return;
+    for(let dir of ['up', 'down']) {
+        for(let sid in serverConnection[dir]) {
+            let c = serverConnection[dir][sid];
+            if(streamUserId(c) !== id)
+                continue;
+            let peer = document.getElementById('peer-' + c.localId);
+            if(peer)
+                peer.classList.toggle(cls, on);
+        }
+    }
 }
 
 getSelectElement('filterselect').onchange = async function(e) {
@@ -1798,6 +1890,8 @@ async function setMedia(c, mirror, video) {
         if(c.label === 'screenshare' || c.label === 'file')
             div.classList.add('peer-share');
         div.dataset.initials = initialsOf(c.username || '');
+        div.classList.toggle('peer-raised', !!userData(streamUserId(c), 'raisehand'));
+        div.classList.toggle('peer-muted', !!userData(streamUserId(c), 'muted'));
         let peersdiv = document.getElementById('peers');
         peersdiv.appendChild(div);
     }
@@ -1866,6 +1960,8 @@ async function setMedia(c, mirror, video) {
  * @param {HTMLElement} elt
  */
 function showHideMedia(c, elt) {
+    if(!elt)
+        return;
     let hasVideo = !!c.stream && c.stream.getVideoTracks().length > 0;
     // Our own streams always get a tile, a remote one only when it is on
     // camera or when the user asked to see audio-only participants.
@@ -1873,6 +1969,10 @@ function showHideMedia(c, elt) {
     elt.classList.toggle('peer-hidden', !show);
     // Peers without video keep their tile, rendered as an initials card.
     elt.classList.toggle('peer-audioonly', !hasVideo);
+    // Videos are laid out in a grid, everybody else in the people strip.
+    let container = document.getElementById(hasVideo ? 'peers' : 'people');
+    if(elt.parentElement !== container)
+        container.appendChild(elt);
 }
 
 /**
@@ -1924,17 +2024,16 @@ function addCustomControls(media, container, c, toponly) {
                             getVideoButton(controls, "volume-mute"),
                             getVideoButton(controls, "volume-slider"));
         }
+
+        // Nobody sends a file to themself.
+        let sendfile = getVideoButton(controls, 'sendfile');
+        if(c.up && sendfile)
+            sendfile.remove();
+
         container.appendChild(controls);
     }
 
-    if(c.up && !document.getElementById('topcontrols-' + c.localId)) {
-        let toptemplate =
-            document.getElementById('topvideocontrols-template').firstElementChild;
-        let topcontrols = cloneHTMLElement(toptemplate);
-        topcontrols.id = 'topcontrols-' + c.localId;
-        container.appendChild(topcontrols);
-    }
-    registerControlHandlers(c.localId, media, container);
+    registerControlHandlers(c, media, container);
 }
 
 /**
@@ -1965,11 +2064,11 @@ function setVolumeButton(muted, button, slider) {
 }
 
 /**
- * @param {string} localId
+ * @param {Stream} c
  * @param {HTMLVideoElement} media
  * @param {HTMLElement} container
  */
-function registerControlHandlers(localId, media, container) {
+function registerControlHandlers(c, media, container) {
     let play = getVideoButton(container, 'video-play');
     if(play) {
         play.onclick = function(event) {
@@ -1978,19 +2077,11 @@ function registerControlHandlers(localId, media, container) {
         };
     }
 
-    let stop = getVideoButton(container, 'video-stop');
-    if(stop) {
-        stop.onclick = function(event) {
+    let sendfile = getVideoButton(container, 'sendfile');
+    if(sendfile) {
+        sendfile.onclick = function(event) {
             event.preventDefault();
-            try {
-                let c = serverConnection.findByLocalId(localId);
-                if(!c)
-                    throw new Error('Closing unknown stream');
-                c.close();
-            } catch(e) {
-                console.error(e);
-                displayError(e);
-            }
+            sendFile(streamUserId(c));
         };
     }
 
@@ -2056,7 +2147,6 @@ function registerControlHandlers(localId, media, container) {
  * @param {string} localId
  */
 function delMedia(localId) {
-    let mediadiv = document.getElementById('peers');
     let peer = document.getElementById('peer-' + localId);
     if(!peer)
         throw new Error('Removing unknown media');
@@ -2065,7 +2155,7 @@ function delMedia(localId) {
         (document.getElementById('media-' + localId));
 
     media.srcObject = null;
-    mediadiv.removeChild(peer);
+    peer.remove();
 
     setButtonsVisibility();
     updateStage();
@@ -2251,9 +2341,6 @@ function userMenu(elt) {
         // Raising the hand, inviting and broadcasting live in the call chrome.
         items.push({label: 'Restart media', onClick: renegotiateStreams});
     } else {
-        items.push({label: 'Send file', onClick: () => {
-            sendFile(id);
-        }});
         if(serverConnection.permissions.indexOf('op') >= 0) {
             items.push({type: 'seperator'}); // sic
             if(user.permissions.indexOf('present') >= 0)
@@ -2357,13 +2444,17 @@ function setUserStatus(id, elt, userinfo) {
     avatar.textContent = initialsOf(username);
     name.textContent = username;
 
-    let microphone = false, camera = false;
+    let microphone = false, camera = false, screen = false;
     for(let label in userinfo.streams) {
-        for(let kind in userinfo.streams[label]) {
-            if(kind === 'audio')
+        let tracks = userinfo.streams[label];
+        if(label === 'camera') {
+            if(tracks['audio'])
                 microphone = true;
-            else
+            if(tracks['video'])
                 camera = true;
+        } else if(tracks['video']) {
+            // Anything else with video is a shared screen or a broadcast file.
+            screen = true;
         }
     }
 
@@ -2371,12 +2462,21 @@ function setUserStatus(id, elt, userinfo) {
     elt.classList.toggle('user-status-microphone', microphone);
     elt.classList.toggle('user-status-camera', camera);
 
+    let muted = !!userinfo.data.muted;
+    setTilesClass(id, 'peer-raised', !!userinfo.data.raisehand);
+    setTilesClass(id, 'peer-muted', muted);
     if(serverConnection && id === serverConnection.id)
         reflectRaiseHand(!!userinfo.data.raisehand);
 
     setUserIcon(elt, 'hand', !!userinfo.data.raisehand);
-    setUserIcon(elt, 'mic', microphone);
+    setUserIcon(elt, 'mic', microphone || muted);
     setUserIcon(elt, 'camera', camera);
+    setUserIcon(elt, 'screen', screen);
+
+    // A muted microphone is drawn struck through.
+    let mic = /** @type{HTMLElement} */(elt.querySelector('.user-icon-mic'));
+    mic.classList.toggle('fa-microphone', !muted);
+    mic.classList.toggle('fa-microphone-slash', muted);
 }
 
 /**
@@ -2393,7 +2493,7 @@ function newUserContent() {
     icons.classList.add('user-icons');
     for(let [kind, iconClass] of
         [['hand', 'fa-hand-paper'], ['mic', 'fa-microphone'],
-         ['camera', 'fa-video']]) {
+         ['camera', 'fa-video'], ['screen', 'fa-display']]) {
         let icon = document.createElement('i');
         icon.classList.add('fas', iconClass, `user-icon-${kind}`, 'invisible');
         icons.appendChild(icon);
@@ -2587,12 +2687,22 @@ async function gotJoined(kind, group, perms, status, data, error, message) {
         setTitle((status && status.displayName) || capitalise(group));
         displayUsername();
         setButtonsVisibility();
+        if(kind === 'join') {
+            // Tell the others whether we start muted.
+            publishedMute = null;
+            publishMute(!!getSettings().localMute);
+        }
         setChangePassword(pwAuth && !!groupStatus.canChangePassword &&
                           serverConnection.username
         );
         openSafariStream();
-        if(kind === 'change')
+        if(kind === 'change') {
+            // Regaining the right to present reopens our local stream, with
+            // the settings we already have.
+            if(mayPresent() && !findUpMedia('camera'))
+                await addLocalMedia();
             return;
+        }
         break;
     default:
         token = null;
@@ -2615,35 +2725,100 @@ async function gotJoined(kind, group, perms, status, data, error, message) {
     else
         this.request(mapRequest(getSettings().request));
 
-    if(('mediaDevices' in navigator) &&
-       ('getUserMedia' in navigator.mediaDevices) &&
-       serverConnection.permissions.indexOf('present') >= 0 &&
-       !findUpMedia('camera')) {
+    if(mayPresent() && !findUpMedia('camera'))
         // We always open a local stream when we may present: muting and
         // turning the camera off are states of that stream, so that the dock
         // buttons act immediately instead of having to open devices.
-        switch(present) {
-        case 'both':
-            delSetting('video');
-            updateSettings({localMute: false});
-            break;
-        case 'mike':
-            updateSettings({video: '', localMute: false});
-            break;
-        default:
-            updateSettings({video: '', localMute: true});
-            break;
-        }
-        reflectSettings();
+        await startLocalMedia(present);
+}
 
-        let button = getButtonElement('presentbutton');
-        button.disabled = true;
-        try {
-            await addLocalMedia();
-        } finally {
-            button.disabled = false;
-        }
+/**
+ * Opens the local stream, applying the "enable at start" choice.
+ *
+ * @param {string|null} present - 'both', 'mike', or null for muted and
+ *     camera off
+ */
+async function startLocalMedia(present) {
+    if(!mayPresent() || findUpMedia('camera'))
+        return;
+
+    switch(present) {
+    case 'both':
+        delSetting('video');
+        updateSettings({localMute: false});
+        break;
+    case 'mike':
+        updateSettings({video: '', localMute: false});
+        break;
+    default:
+        updateSettings({video: '', localMute: true});
+        break;
     }
+    reflectSettings();
+
+    let button = getButtonElement('presentbutton');
+    button.disabled = true;
+    try {
+        await addLocalMedia();
+    } finally {
+        button.disabled = false;
+    }
+}
+
+/** Notifications of pending file offers, indexed by file id. */
+let fileOfferToasts = {};
+
+/**
+ * @param {number} bytes
+ */
+function formatSize(bytes) {
+    if(bytes < 1024)
+        return `${bytes} B`;
+    if(bytes < 1024 * 1024)
+        return `${Math.round(bytes / 1024)} kB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Offers to accept a file straight from a notification.
+ *
+ * @param {TransferredFile} f
+ */
+function notifyFileOffer(f) {
+    let node = document.createElement('div');
+    node.classList.add('file-offer-toast');
+    let text = document.createElement('span');
+    text.classList.add('file-offer-toast-text');
+    text.textContent =
+        `${f.username} offers to send "${f.name}" (${formatSize(f.size)})`;
+    let accept = document.createElement('button');
+    accept.classList.add('offer-button', 'offer-accept');
+    accept.textContent = 'Accept';
+    accept.onclick = function(e) {
+        e.stopPropagation();
+        f.receive();
+    };
+    node.append(text, accept);
+    let toast = newToast({
+        node: node,
+        duration: 0,
+        className: 'file-offer-notification',
+        onClick: () => openPanel('left'),
+    });
+    fileOfferToasts[f.fullid()] = toast;
+}
+
+/**
+ * Removes the notification of a file offer, if there is one.
+ *
+ * @param {TransferredFile} f
+ */
+function dismissFileOffer(f) {
+    let toast = fileOfferToasts[f.fullid()];
+    if(!toast)
+        return;
+    delete fileOfferToasts[f.fullid()];
+    toast.hideToast();
 }
 
 /**
@@ -2651,52 +2826,58 @@ async function gotJoined(kind, group, perms, status, data, error, message) {
  */
 function gotFileTransfer(f) {
     f.onevent = gotFileTransferEvent;
-    let p = document.createElement('p');
+
+    let text = document.createElement('p');
+    text.classList.add('file-offer-text');
     if(f.up)
-        p.textContent =
-        `We have offered to send a file called "${f.name}" ` +
-        `to user ${f.username}.`;
+        text.textContent =
+            `We have offered to send "${f.name}" to ${f.username}.`;
     else
-        p.textContent =
-        `User ${f.username} offered to send us a file ` +
-        `called "${f.name}" of size ${f.size}.`
-    let bno = null, byes = null;
+        text.textContent =
+            `${f.username} offers to send us "${f.name}" ` +
+            `(${formatSize(f.size)}).`;
+
+    let actions = document.createElement('div');
+    actions.classList.add('file-offer-actions');
     if(!f.up) {
-        byes = document.createElement('button');
+        let byes = document.createElement('button');
+        byes.id = "byes-" + f.fullid();
+        byes.classList.add('offer-button', 'offer-accept');
         byes.textContent = 'Accept';
         byes.onclick = function(e) {
             f.receive();
         };
-        byes.id = "byes-" + f.fullid();
+        actions.appendChild(byes);
     }
-    bno = document.createElement('button');
+    let bno = document.createElement('button');
+    bno.id = "bno-" + f.fullid();
+    bno.classList.add('offer-button', 'offer-reject');
     bno.textContent = f.up ? 'Cancel' : 'Reject';
     bno.onclick = function(e) {
         f.cancel();
     };
-    bno.id = "bno-" + f.fullid();
+    actions.appendChild(bno);
+
     let status = document.createElement('span');
     status.id = 'status-' + f.fullid();
-    if(!f.up) {
+    if(!f.up)
         status.textContent =
-            '(Choosing "Accept" will disclose your IP address.)';
-    }
+            'Accepting will disclose your IP address to the sender.';
     let statusp = document.createElement('p');
     statusp.id = 'statusp-' + f.fullid();
+    statusp.classList.add('file-offer-status');
     statusp.appendChild(status);
+
     let div = document.createElement('div');
     div.id = 'file-' + f.fullid();
-    div.appendChild(p);
-    if(byes)
-        div.appendChild(byes);
-    if(bno)
-        div.appendChild(bno);
-    div.appendChild(statusp);
-    div.classList.add('message');
-    div.classList.add('message-private');
-    div.classList.add('message-row');
+    div.classList.add('message', 'message-private', 'file-offer');
+    div.append(text, actions, statusp);
     let box = document.getElementById('box');
     box.appendChild(div);
+
+    if(!f.up)
+        notifyFileOffer(f);
+
     return div;
 }
 
@@ -2755,12 +2936,12 @@ function delFileStatusButtons(f, delyes, delno, delprogress) {
     if(delyes) {
         let byes = document.getElementById('byes-' + f.fullid())
         if(byes)
-            div.removeChild(byes);
+            byes.remove();
     }
     if(delno) {
         let bno = document.getElementById('bno-' + f.fullid())
         if(bno)
-            div.removeChild(bno);
+            bno.remove();
     }
     if(delprogress) {
         let statusp = document.getElementById('statusp-' + f.fullid());
@@ -2785,6 +2966,7 @@ function gotFileTransferEvent(state, data) {
     case 'inviting':
         break;
     case 'connecting':
+        dismissFileOffer(f);
         delFileStatusButtons(f, true, false);
         setFileStatus(f, 'Connecting...');
         createFileProgress(f, f.size);
@@ -2793,6 +2975,7 @@ function gotFileTransferEvent(state, data) {
         setFileStatus(f, f.up ? 'Sending...' : 'Receiving...', f.datalen);
         break;
     case 'done':
+        dismissFileOffer(f);
         delFileStatusButtons(f, true, true, true);
         setFileStatus(f, 'Done.');
         if(!f.up) {
@@ -2807,6 +2990,7 @@ function gotFileTransferEvent(state, data) {
         }
         break;
     case 'cancelled':
+        dismissFileOffer(f);
         delFileStatusButtons(f, true, true, true);
         if(data)
             setFileStatus(f, `Cancelled: ${data.toString()}.`);
@@ -2814,6 +2998,7 @@ function gotFileTransferEvent(state, data) {
             setFileStatus(f, 'Cancelled.');
         break;
     case 'closed':
+        dismissFileOffer(f);
         break;
     default:
         console.error(`Unexpected state "${state}"`);
@@ -3232,7 +3417,7 @@ function addToChatbox(id, peerId, dest, nick, time, privileged, history, kind, m
     }
 
     if(!history && peerId !== (serverConnection && serverConnection.id))
-        noteUnreadMessage();
+        notifyChatMessage(nick, typeof message === 'string' ? message : '');
 
     return;
 }
@@ -4126,35 +4311,37 @@ document.getElementById('input').onkeypress = function(e) {
  * @param {unknown} message
  * @param {string} [level]
  */
+/**
+ * Shows a notification inside the stage, below the top bar.  Returns the
+ * Toastify instance, so that it can be dismissed early.
+ *
+ * @param {Object} options
+ */
+function newToast(options) {
+    /** @ts-ignore */
+    let toast = Toastify({
+        selector: 'toasts',
+        position: 'right',
+        gravity: 'top',
+        close: true,
+        ...options,
+    });
+    toast.showToast();
+    return toast;
+}
+
 function displayError(message, level) {
     if(message instanceof Error)
         message = message.message;
-    if(!level)
+    if(!level || level === "kicked")
         level = "error";
-    let position = 'center';
-    let gravity = 'top';
 
-    switch(level) {
-    case "info":
-        position = 'right';
-        gravity = 'bottom';
-        break;
-    case "warning":
-        break;
-    case "kicked":
-        level = "error";
-        break;
-    }
-
-    /** @ts-ignore */
-    Toastify({
+    newToast({
         text: message,
         duration: 4000,
-        close: true,
-        position: position,
-        gravity: gravity,
         className: level,
-    }).showToast();
+        escapeMarkup: true,
+    });
 }
 
 /**
@@ -4330,15 +4517,30 @@ addEventListener('keydown', function(e) {
 });
 
 /**
- * Counts a message that arrived while the chat panel was closed.
+ * Signals an incoming message: a badge on the chat button, and a toast
+ * carrying the message when the chat panel is closed.
+ *
+ * @param {string} nick - the sender, empty for the server
+ * @param {string} text
  */
-function noteUnreadMessage() {
+function notifyChatMessage(nick, text) {
     if(getVisibility('left'))
         return;
     unreadMessages++;
     let badge = document.getElementById('unreadcount');
     badge.textContent = unreadMessages.toString();
     badge.classList.remove('invisible');
+
+    if(!text)
+        return;
+    let preview = text.length > 120 ? text.slice(0, 117) + '…' : text;
+    newToast({
+        text: `${nick || serverConnection.username}: ${preview}`.trim(),
+        duration: 5000,
+        className: 'chat-notification',
+        escapeMarkup: true,
+        onClick: () => openPanel('left'),
+    });
 }
 
 function clearUnreadMessages() {
