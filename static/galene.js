@@ -255,7 +255,7 @@ function setConnected(connected) {
             scheduleReconsiderDownRate();
         }
     } else {
-        openPanel(null);
+        closePanels();
         userbox.classList.add('invisible');
         connectionbox.classList.remove('invisible');
         updateStage();
@@ -2362,6 +2362,12 @@ function userMenu(elt) {
             }});
         }
     }
+
+    // A plain participant has no action on anybody else, and an empty menu
+    // is only ever a puzzle.
+    if(items.length === 0)
+        return;
+
     /** @ts-ignore */
     new Contextual({
         items: items,
@@ -2803,7 +2809,7 @@ function notifyFileOffer(f) {
         node: node,
         duration: 0,
         className: 'file-offer-notification',
-        onClick: () => openPanel('left'),
+        onClick: () => setPanel('left', true),
     });
     fileOfferToasts[f.fullid()] = toast;
 }
@@ -4455,17 +4461,19 @@ getSelectElement('test-audioselect').onchange = async function(e) {
 
 document.getElementById('disconnectbutton').onclick = function(e) {
     serverConnection.close();
-    openPanel(null);
+    closePanels();
 };
 
 document.getElementById('leavebutton').onclick = function(e) {
     e.preventDefault();
     serverConnection.close();
-    openPanel(null);
+    closePanels();
 };
 
-/* Overlay panels.  They cover the stage instead of shrinking it, and only
-   one of them is open at a time.  Each is toggled by one top-bar button. */
+/* Overlay panels.  They cover the stage instead of shrinking it, and each one
+   is toggled by its own top-bar button.  The participants list and the chat
+   live on opposite sides and may be open together; whatever would land on
+   the same side, or on the same bottom sheet of a narrow screen, closes. */
 
 const overlayPanels = {
     participants: 'participantsbutton',
@@ -4473,28 +4481,47 @@ const overlayPanels = {
     sidebarnav: 'openside',
 };
 
+/** Matches the breakpoint of the bottom-sheet layout in galene.css. */
+const narrowLayout = matchMedia('(max-width: 1024px)');
+
 let unreadMessages = 0;
 
 /**
- * Opens a panel, closing the others.  Pass null to close them all.
+ * Shows or hides one panel, closing the ones that would cover it.
  *
- * @param {string|null} id
+ * @param {string} id
+ * @param {boolean} open
  */
-function openPanel(id) {
-    for(let panel in overlayPanels) {
-        let open = panel === id;
-        setVisibility(panel, open);
-        let button = document.getElementById(overlayPanels[panel]);
-        button.classList.toggle('active', open);
-        button.setAttribute('aria-expanded', open.toString());
+function setPanel(id, open) {
+    let panel = document.getElementById(id);
+    let side = panel.classList.contains('panel-left') ? 'panel-left' :
+        'panel-right';
+    if(open) {
+        for(let other in overlayPanels) {
+            if(other === id)
+                continue;
+            if(narrowLayout.matches ||
+               document.getElementById(other).classList.contains(side))
+                setPanel(other, false);
+        }
     }
-    if(id === 'left')
+    setVisibility(id, open);
+    let button = document.getElementById(overlayPanels[id]);
+    button.classList.toggle('active', open);
+    button.setAttribute('aria-expanded', open.toString());
+    if(id === 'left' && open)
         clearUnreadMessages();
+}
+
+/** Closes every panel. */
+function closePanels() {
+    for(let panel in overlayPanels)
+        setPanel(panel, false);
 }
 
 /** @param {string} id */
 function togglePanel(id) {
-    openPanel(getVisibility(id) ? null : id);
+    setPanel(id, !getVisibility(id));
 }
 
 for(let panel in overlayPanels) {
@@ -4504,16 +4531,23 @@ for(let panel in overlayPanels) {
     };
 }
 
-for(let id of ['closeparticipants', 'close-chat', 'clodeside']) {
+/* Each close button closes its own panel, since another one may be open. */
+const closeButtons = {
+    closeparticipants: 'participants',
+    'close-chat': 'left',
+    clodeside: 'sidebarnav',
+};
+
+for(let id in closeButtons) {
     document.getElementById(id).onclick = function(e) {
         e.preventDefault();
-        openPanel(null);
+        setPanel(closeButtons[id], false);
     };
 }
 
 addEventListener('keydown', function(e) {
     if(e.key === 'Escape' && !document.getElementById('invite-dialog').open)
-        openPanel(null);
+        closePanels();
 });
 
 /**
@@ -4539,7 +4573,7 @@ function notifyChatMessage(nick, text) {
         duration: 5000,
         className: 'chat-notification',
         escapeMarkup: true,
-        onClick: () => openPanel('left'),
+        onClick: () => setPanel('left', true),
     });
 }
 
