@@ -107,7 +107,7 @@ exec setuidgid galene ./galene
 
 If you are using *SystemD*, put the following in
 `/etc/systemd/system/galene.service` (and then run `systemctl daemon-reload`,
-`systamctl enable galene` and `systemctl start galene`):
+`systemctl enable galene` and `systemctl start galene`):
 
 ```ini
 [Unit]
