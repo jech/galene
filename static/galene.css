@@ -6,7 +6,7 @@
 :root {
     /* Stacking order, from bottom to top. */
     --z-video-label: 10;
-    --z-peers: 20;
+    --z-tiles: 20;
     --z-captions: 40;
     --z-dock: 50;
     --z-topbar: 55;
@@ -19,9 +19,11 @@
     --chrome-top: 56px;
     --chrome-bottom: 84px;
 
-    /* Widest a tile may grow: an unbounded row turns into tiles taller than
-       the stage as soon as the window is wide. */
-    --tile-max-width: 560px;
+    /* Shape of a tile, and how the stage is shared between the participant
+       tiles and the content; both are read by galene.js. */
+    --tile-aspect: 2 / 1;
+    --peers-flex: 1;
+    --content-flex: 2;
 
     /* Styling of the contextual menu used by the participant and message menus. */
     --contextualMenuBg: var(--surface-2);
@@ -32,16 +34,6 @@
     --contextualHover: var(--surface-3);
     --contextualOverflowIcon: var(--text-mute);
     --contextualSeperator: var(--border);
-}
-
-@supports (height: 100dvh) {
-    :root {
-        /* Also bound by the height the chrome leaves, minus the people strip
-           that may sit above the videos, so that one row of tiles always
-           fits. */
-        --tile-max-width: min(560px, calc((100dvh - var(--chrome-top) -
-            var(--chrome-bottom) - 130px) * 16 / 9));
-    }
 }
 
 html, body { height: 100%; }
@@ -67,59 +59,58 @@ body.galene { overflow: hidden; }
     background: radial-gradient(circle at 50% 25%, var(--stage-glow) 0%, var(--bg) 70%);
 }
 
-/* Participants without video, either as the only thing on screen or as a
-   scrollable row above the videos. */
-.people-strip {
+/* Two grids on the stage: the content published to the group (shares and
+   broadcast files), and one tile per participant, camera or initials.
+   Tiles are laid out by layoutGrid in galene.js, which picks the column
+   count that gives the largest tile for the room available and stores the
+   result in these two variables. */
+.content-grid, .peers {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(auto-fit,
-        minmax(min(100%, 320px), var(--tile-max-width)));
+    grid-template-columns:
+        repeat(var(--cols, 2), var(--tile-width, 320px));
     justify-content: center;
     gap: var(--gap);
-    flex: 1;
     min-height: 0;
-    align-content: safe center;
-    overflow-y: auto;
-    z-index: var(--z-peers);
+    align-content: center;
+    overflow: hidden;
+    z-index: var(--z-tiles);
 }
 
-.has-videos .people-strip {
-    display: flex;
-    flex: none;
-    gap: 8px;
-    padding-bottom: var(--gap);
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: thin;
-}
+/* The content takes the larger share of the stage when there is some, and
+   the participants keep the rest. */
+.content-grid { flex: var(--content-flex); }
+.peers { flex: var(--peers-flex); }
 
-.has-videos .people-strip .peer {
-    flex: none;
-    width: 120px;
-    aspect-ratio: 1;
-}
+/* An empty container must not steal room from the other. */
+.content-grid:empty, .peers:empty { display: none; }
 
-.peers {
-    position: relative;
+/* Handle between the two, dragged to give either side more room. */
+.resizer {
     display: grid;
-    grid-template-columns: repeat(auto-fit,
-        minmax(min(100%, 320px), var(--tile-max-width)));
-    justify-content: center;
-    gap: var(--gap);
-    flex: 1;
-    min-height: 0;
-    align-content: safe center;
-    overflow-y: auto;
-    z-index: var(--z-peers);
+    place-items: center;
+    flex: none;
+    height: 14px;
+    cursor: row-resize;
+    touch-action: none;
 }
 
-/* An empty container must not steal room from the other one. */
-.people-strip:empty, .peers:empty { display: none; }
+.resizer::before {
+    content: "";
+    width: 56px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border-strong);
+    transition: background var(--transition);
+}
+
+.resizer:hover::before, .resizer:focus-visible::before,
+.resizer:active::before { background: var(--accent); }
 
 .peer {
     position: relative;
     min-width: 0;
-    aspect-ratio: 16 / 9;
+    aspect-ratio: var(--tile-aspect);
     border: 1px solid var(--border);
     border-radius: var(--radius);
     overflow: hidden;
@@ -136,7 +127,7 @@ body.galene { overflow: hidden; }
 }
 
 /* Shared screens get the full row and are never cropped. */
-.peer-share { grid-column: 1 / -1; }
+/* Screenshares and files are never cropped. */
 .peer-share .media { object-fit: contain; }
 
 .media {
@@ -1052,12 +1043,7 @@ body:not(.in-call) #toasts { top: 0; bottom: 0; }
         --chrome-bottom: 70px;
     }
 
-    .peers, .people-strip {
-        grid-template-columns: repeat(auto-fit,
-            minmax(min(100%, 180px), var(--tile-max-width)));
-    }
-    .peer { aspect-ratio: 4 / 3; }
-    .has-videos .people-strip .peer { width: 92px; }
+    :root { --tile-aspect: 4 / 3; }
     .title { max-width: 45vw; }
 
     .dock { bottom: 12px; gap: 6px; padding: 6px; }

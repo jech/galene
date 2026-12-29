@@ -207,13 +207,123 @@ function reflectSettings() {
  * while nobody is publishing anything.
  */
 function updateStage() {
-    let people = document.getElementById('people').childElementCount;
-    let videos = document.getElementById('peers').childElementCount;
-    setVisibility('stage-empty', people + videos === 0);
-    // With videos on screen, people shrink to a scrollable row above them.
-    document.getElementById('video-container')
-        .classList.toggle('has-videos', videos > 0);
+    let content = document.getElementById('content').childElementCount;
+    let participants = document.getElementById('peers').childElementCount;
+    setVisibility('stage-empty', content + participants === 0);
+    // The handle is only of use when both sides have something to show.
+    setVisibility('resizer', content > 0 && participants > 0);
+    applySplit(content > 0, participants > 0);
+
+    let aspect = tileAspect();
+    layoutGrid(document.getElementById('content'), aspect);
+    layoutGrid(document.getElementById('peers'), aspect);
     scheduleReconsiderDownRate();
+}
+
+/**
+ * The shape of a tile, from the --tile-aspect custom property.
+ *
+ * @returns {number} width over height
+ */
+function tileAspect() {
+    let value = getComputedStyle(document.documentElement)
+        .getPropertyValue('--tile-aspect');
+    let [width, height] = value.split('/').map(parseFloat);
+    return width > 0 && height > 0 ? width / height : 16 / 9;
+}
+
+/** Room given to the participant tiles by default. */
+const defaultSplit = 1 / 3;
+
+/**
+ * Applies the share of the room given to the tiles, the rest going to the
+ * content.  Flex factors that sum to less than one only hand out that
+ * fraction of the free space, so a grid that is alone on the stage — the
+ * other one is empty, hence hidden — gets all of it.
+ *
+ * @param {boolean} hasContent
+ * @param {boolean} hasParticipants
+ */
+function applySplit(hasContent, hasParticipants) {
+    let split = getSettings().split;
+    if(!(split > 0))
+        split = defaultSplit;
+    let both = hasContent && hasParticipants;
+    let root = document.documentElement.style;
+    root.setProperty('--peers-flex', (both ? split : 1).toString());
+    root.setProperty('--content-flex', (both ? 1 - split : 1).toString());
+}
+
+/**
+ * @param {number} split - share of the room given to the tiles
+ */
+function storeSplit(split) {
+    updateSettings({split: Math.min(0.75, Math.max(0.15, split))});
+    updateStage();
+}
+
+/* Dragging the handle moves the boundary between the tiles and the
+   content; the arrow keys do the same for the keyboard. */
+const resizer = document.getElementById('resizer');
+
+resizer.onpointerdown = function(e) {
+    e.preventDefault();
+    let peers = document.getElementById('peers').getBoundingClientRect();
+    let content = document.getElementById('content').getBoundingClientRect();
+    let top = peers.top, room = content.bottom - peers.top;
+    resizer.setPointerCapture(e.pointerId);
+    resizer.onpointermove = function(e) {
+        storeSplit((e.clientY - top) / room);
+    };
+    resizer.onpointerup = function(e) {
+        resizer.onpointermove = null;
+        resizer.onpointerup = null;
+    };
+};
+
+resizer.onkeydown = function(e) {
+    let split = getSettings().split || defaultSplit;
+    switch(e.key) {
+    case 'ArrowUp':
+        storeSplit(split - 0.05);
+        break;
+    case 'ArrowDown':
+        storeSplit(split + 0.05);
+        break;
+    default:
+        return;
+    }
+    e.preventDefault();
+};
+
+/**
+ * Sizes the tiles of a grid, picking the column count that gives the
+ * largest tile of the given aspect ratio for the room available.  The grid
+ * centres what it does not use.
+ *
+ * @param {HTMLElement} grid
+ * @param {number} aspect - width over height of a tile
+ */
+function layoutGrid(grid, aspect) {
+    let count = grid.children.length;
+    if(count === 0)
+        return;
+
+    let gap = parseFloat(getComputedStyle(grid).columnGap) || 0;
+    let width = grid.clientWidth, height = grid.clientHeight;
+    let best = { cols: 1, tile: 0 };
+
+    for(let cols = 1; cols <= count; cols++) {
+        let rows = Math.ceil(count / cols);
+        let across = (width - gap * (cols - 1)) / cols;
+        let down = (height - gap * (rows - 1)) / rows;
+        let tile = Math.min(across, down * aspect);
+        if(tile > best.tile)
+            best = { cols: cols, tile: tile };
+    }
+
+    grid.style.setProperty('--cols', best.cols.toString());
+    grid.style.setProperty('--tile-width', `${Math.floor(best.tile)}px`);
 }
 
 /**
@@ -251,15 +361,11 @@ function setConnected(connected) {
         userbox.classList.remove('invisible');
         connectionbox.classList.add('invisible');
         displayUsername();
-        window.onresize = function(e) {
-            scheduleReconsiderDownRate();
-        }
     } else {
         closePanels();
         userbox.classList.add('invisible');
         connectionbox.classList.remove('invisible');
         updateStage();
-        window.onresize = null;
     }
 }
 
@@ -415,17 +521,13 @@ function gotDownStream(c) {
     setMedia(c);
 }
 
-// Store current browser viewport height in css variable
-function setViewportHeight() {
-    document.documentElement.style.setProperty(
-        '--vh', `${window.innerHeight/100}px`,
-    );
+// The tiles are sized from the room available, so they follow the window.
+function relayoutStage() {
     updateStage();
 }
 
-// On resize and orientation change, we update viewport height
-addEventListener('resize', setViewportHeight);
-addEventListener('orientationchange', setViewportHeight);
+addEventListener('resize', relayoutStage);
+addEventListener('orientationchange', relayoutStage);
 
 /**
  * Reopens the local camera stream with the current settings.  The local
@@ -515,6 +617,7 @@ function setButtonsVisibility() {
     let cameraOn = !!local && local.stream !== null &&
         local.stream.getVideoTracks().length > 0;
     let sharing = !!findUpMedia('screenshare');
+    let broadcasting = !!findUpMedia('video');
 
     // The camera button toggles video only; muting keeps the microphone open.
     setVisibility('presentbutton', canPresent && !cameraOn);
@@ -537,6 +640,14 @@ function setButtonsVisibility() {
         sharing ? 'Stop sharing' : 'Screenshare';
     sharebutton.title = sharing ?
         'Stop sharing your screen' : 'Share a screen or window';
+
+    // And so is broadcasting a file.
+    let broadcastbutton = document.getElementById('broadcastbutton');
+    broadcastbutton.classList.toggle('active', broadcasting);
+    broadcastbutton.querySelector('.dock-label').textContent =
+        broadcasting ? 'Stop broadcast' : 'Broadcast';
+    broadcastbutton.title = broadcasting ?
+        'Stop broadcasting the file' : 'Broadcast an audio or video file';
 
     setVisibility('mediaoptions', canPresent);
     setVisibility('sendform', canPresent);
@@ -663,7 +774,10 @@ document.getElementById('sharebutton').onclick = function(e) {
 
 document.getElementById('broadcastbutton').onclick = function(e) {
     e.preventDefault();
-    presentFile();
+    if(findUpMedia('video'))
+        closeUpMedia('video');
+    else
+        presentFile();
 };
 
 document.getElementById('invitebutton').onclick = function(e) {
@@ -1660,6 +1774,8 @@ async function addShareMedia() {
  * @param {File} file
  */
 async function addFileMedia(file) {
+    // One broadcast at a time.
+    closeUpMedia('video');
     let url = URL.createObjectURL(file);
     let video = document.createElement('video');
     video.src = url;
@@ -1887,7 +2003,7 @@ async function setMedia(c, mirror, video) {
         div = document.createElement('div');
         div.id = 'peer-' + c.localId;
         div.classList.add('peer');
-        if(c.label === 'screenshare' || c.label === 'file')
+        if(isContent(c))
             div.classList.add('peer-share');
         div.dataset.initials = initialsOf(c.username || '');
         div.classList.toggle('peer-raised', !!userData(streamUserId(c), 'raisehand'));
@@ -1968,11 +2084,23 @@ function showHideMedia(c, elt) {
     let show = c.up || hasVideo || !!getSettings().displayAll;
     elt.classList.toggle('peer-hidden', !show);
     // Peers without video keep their tile, rendered as an initials card.
-    elt.classList.toggle('peer-audioonly', !hasVideo);
-    // Videos are laid out in a grid, everybody else in the people strip.
-    let container = document.getElementById(hasVideo ? 'peers' : 'people');
+    let content = isContent(c);
+    elt.classList.toggle('peer-audioonly', !hasVideo && !content);
+    // Shares and files have a room of their own, everybody else a tile.
+    let container = document.getElementById(content ? 'content' : 'peers');
     if(elt.parentElement !== container)
         container.appendChild(elt);
+}
+
+/**
+ * A screenshare or a broadcast file: it is shown in the content area, next
+ * to the tile of the participant that publishes it.
+ *
+ * @param {Stream} c
+ */
+function isContent(c) {
+    return c.label === 'screenshare' || c.label === 'video' ||
+        c.label === 'file';
 }
 
 /**
@@ -2001,13 +2129,16 @@ function cloneHTMLElement(elt) {
 }
 
 /**
+ * Per-tile controls.  A tile that already has a media element with the
+ * browser's own controls, such as our own broadcast file, keeps them.
+ *
  * @param {HTMLVideoElement} media
  * @param {HTMLElement} container
  * @param {Stream} c
- * @param {boolean} toponly
+ * @param {boolean} nativeControls
  */
-function addCustomControls(media, container, c, toponly) {
-    if(!toponly && !document.getElementById('controls-' + c.localId)) {
+function addCustomControls(media, container, c, nativeControls) {
+    if(!nativeControls && !document.getElementById('controls-' + c.localId)) {
         media.controls = false;
 
         let template =
@@ -2069,14 +2200,6 @@ function setVolumeButton(muted, button, slider) {
  * @param {HTMLElement} container
  */
 function registerControlHandlers(c, media, container) {
-    let play = getVideoButton(container, 'video-play');
-    if(play) {
-        play.onclick = function(event) {
-            event.preventDefault();
-            media.play();
-        };
-    }
-
     let sendfile = getVideoButton(container, 'sendfile');
     if(sendfile) {
         sendfile.onclick = function(event) {
@@ -2465,8 +2588,6 @@ function setUserStatus(id, elt, userinfo) {
     }
 
     elt.classList.toggle('user-status-raisehand', !!userinfo.data.raisehand);
-    elt.classList.toggle('user-status-microphone', microphone);
-    elt.classList.toggle('user-status-camera', camera);
 
     let muted = !!userinfo.data.muted;
     setTilesClass(id, 'peer-raised', !!userinfo.data.raisehand);
@@ -3387,7 +3508,6 @@ function addToChatbox(id, peerId, dest, nick, time, privileged, history, kind, m
             if(time) {
                 let tm = document.createElement('span');
                 tm.textContent = formatTime(time);
-                tm.classList.add('message-time');
                 header.appendChild(tm);
             }
         }
@@ -4659,7 +4779,7 @@ async function start() {
         setVisibility('login-container', true);
         document.getElementById('username').focus()
     }
-    setViewportHeight();
+    relayoutStage();
 }
 
 start();

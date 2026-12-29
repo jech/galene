@@ -20,8 +20,11 @@
   <body class="galene">
     <main id="main" class="stage">
       <div class="video-container" id="video-container">
-        <div id="people" class="people-strip"></div>
         <div id="peers" class="peers"></div>
+        <div id="resizer" class="resizer invisible" role="separator"
+             aria-orientation="horizontal" aria-label="Resize the tiles"
+             tabindex="0"></div>
+        <div id="content" class="content-grid"></div>
         <div id="stage-empty" class="stage-empty">
           <i class="fas fa-video stage-empty-icon" aria-hidden="true"></i>
           <p class="stage-empty-title">Nobody is on camera</p>
