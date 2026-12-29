@@ -248,12 +248,11 @@ func delUpConn(c *webClient, id string, userId string, push bool) error {
 }
 
 func getDownConn(c *webClient, id string) *rtpDownConnection {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.down == nil {
 		return nil
 	}
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	conn := c.down[id]
 	if conn == nil {
 		return nil
