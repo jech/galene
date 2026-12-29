@@ -19,6 +19,10 @@
     --chrome-top: 56px;
     --chrome-bottom: 84px;
 
+    /* Widest a tile may grow: an unbounded row turns into tiles taller than
+       the stage as soon as the window is wide. */
+    --tile-max-width: 560px;
+
     /* Styling of the contextual menu used by the participant and message menus. */
     --contextualMenuBg: var(--surface-2);
     --contextualMenuShadow: var(--shadow-menu);
@@ -28,6 +32,16 @@
     --contextualHover: var(--surface-3);
     --contextualOverflowIcon: var(--text-mute);
     --contextualSeperator: var(--border);
+}
+
+@supports (height: 100dvh) {
+    :root {
+        /* Also bound by the height the chrome leaves, minus the people strip
+           that may sit above the videos, so that one row of tiles always
+           fits. */
+        --tile-max-width: min(560px, calc((100dvh - var(--chrome-top) -
+            var(--chrome-bottom) - 130px) * 16 / 9));
+    }
 }
 
 html, body { height: 100%; }
@@ -58,7 +72,9 @@ body.galene { overflow: hidden; }
 .people-strip {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    grid-template-columns: repeat(auto-fit,
+        minmax(min(100%, 320px), var(--tile-max-width)));
+    justify-content: center;
     gap: var(--gap);
     flex: 1;
     min-height: 0;
@@ -86,7 +102,9 @@ body.galene { overflow: hidden; }
 .peers {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    grid-template-columns: repeat(auto-fit,
+        minmax(min(100%, 320px), var(--tile-max-width)));
+    justify-content: center;
     gap: var(--gap);
     flex: 1;
     min-height: 0;
@@ -1035,7 +1053,8 @@ body:not(.in-call) #toasts { top: 0; bottom: 0; }
     }
 
     .peers, .people-strip {
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+        grid-template-columns: repeat(auto-fit,
+            minmax(min(100%, 180px), var(--tile-max-width)));
     }
     .peer { aspect-ratio: 4 / 3; }
     .has-videos .people-strip .peer { width: 92px; }
