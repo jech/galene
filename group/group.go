@@ -965,6 +965,11 @@ func GetConfiguration() (*Configuration, error) {
 	}
 	defer f.Close()
 
+	fi, err = f.Stat()
+	if err!= nil {
+		return nil, err
+	}
+
 	d := json.NewDecoder(f)
 	d.DisallowUnknownFields()
 	var conf Configuration
@@ -976,6 +981,9 @@ func GetConfiguration() (*Configuration, error) {
 		log.Printf("%v: field \"admin\" is obsolete, ignored", filename)
 		conf.Admin = nil
 	}
+	conf.modTime = fi.ModTime()
+	conf.fileSize = fi.Size()
+
 	configuration.configuration = &conf
 	return configuration.configuration, nil
 }
