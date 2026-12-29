@@ -1,52 +1,112 @@
-body {
-    /* Used to move footer at bottom of the page */
+/* Landing page: a single centred column on the shared dark theme. */
+
+body.homepage {
     display: flex;
     flex-direction: column;
-}
-
-#errormessage {
-    color: red;
-    font-weight: bold;
-    height: 12px;
-}
-
-.groups {
-}
-
-.nogroups {
-    display: none;
-}
-
-.navbar-brand {
-  margin-bottom: 5rem;
+    min-height: 100vh;
+    padding: 24px;
 }
 
 .home {
-  margin-bottom: auto;
-  padding: 1.875rem;
+    width: 100%;
+    max-width: 680px;
+    margin: auto;
 }
 
-#public-groups-table tr a{
-    margin-left: 0.9375rem;
+.brand {
+    margin: 0;
+    font-size: 2rem;
     font-weight: 700;
+    letter-spacing: -.01em;
 }
 
-a {
-    text-decoration: none;
-    color: #0058e4;
+.tagline {
+    margin: 6px 0 28px;
+    color: var(--text-dim);
 }
 
-a:hover {
-    color: #0a429c;
+.join-row {
+    display: flex;
+    gap: 10px;
 }
 
-label {
+.join-row .primary-button {
+    width: auto;
+    height: 42px;
+    padding: 0 28px;
+}
+
+#errormessage {
+    min-height: 22px;
+    margin: 10px 0 0;
+    color: var(--danger);
+    font-size: .85rem;
+    font-weight: 500;
+}
+
+.section-title {
+    margin: 26px 0 12px;
+    font-size: .76rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+}
+
+.group-list {
+    display: grid;
+    gap: 10px;
+}
+
+.group-card {
     display: block;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    transition: background var(--transition), border-color var(--transition);
 }
 
-@media only screen and (max-device-width: 768px) {
-    .home {
-        padding: 0.625rem;
-    }
+.group-card:hover {
+    background: var(--surface-2);
+    border-color: rgb(91 124 250 / 45%);
+    color: var(--text);
+    text-decoration: none;
+}
 
+.group-name {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.group-description {
+    margin: 4px 0 0;
+    font-size: .88rem;
+    color: var(--text-dim);
+}
+
+.group-meta {
+    margin: 10px 0 0;
+    font-size: .78rem;
+    color: var(--text-mute);
+}
+
+.nogroups { display: none; }
+
+footer.signature {
+    margin-top: 32px;
+    padding: 0;
+    border: none;
+    font-size: .8rem;
+    color: var(--text-mute);
+    text-align: center;
+}
+
+footer.signature p { margin: 0; }
+
+@media only screen and (max-width: 600px) {
+    .join-row { flex-direction: column; }
+    .join-row .primary-button { width: 100%; }
 }

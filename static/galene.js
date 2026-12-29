@@ -423,6 +423,19 @@ function setViewportHeight() {
 addEventListener('resize', setViewportHeight);
 addEventListener('orientationchange', setViewportHeight);
 
+/**
+ * Reopens the local camera stream with the current settings.  The local
+ * stream, and hence the microphone, is kept whenever there is one.
+ *
+ * @param {Object} settings - settings to apply before reopening
+ */
+async function reopenLocalStream(settings) {
+    updateSettings(settings);
+    reflectSettings();
+    let c = findUpMedia('camera');
+    await addLocalMedia(c ? c.localId : undefined);
+}
+
 getButtonElement('presentbutton').onclick = async function(e) {
     e.preventDefault();
     let button = this;
@@ -432,17 +445,20 @@ getButtonElement('presentbutton').onclick = async function(e) {
     // button a second time before the stream is set up and the button hidden.
     button.disabled = true;
     try {
-        let id = findUpMedia('camera');
-        if(!id)
-            await addLocalMedia();
+        let video = getSettings().video;
+        if(!video)
+            video = selectOptionDefault(getSelectElement('videoselect'));
+        await reopenLocalStream({video: video});
     } finally {
         button.disabled = false;
     }
 };
 
-getButtonElement('unpresentbutton').onclick = function(e) {
+getButtonElement('unpresentbutton').onclick = async function(e) {
     e.preventDefault();
-    closeUpMedia('camera');
+    // Turning the camera off leaves the microphone open, so that mute and
+    // unmute keep working.
+    await reopenLocalStream({video: ''});
 };
 
 /**
@@ -482,13 +498,20 @@ function setButtonsVisibility() {
         ('mediaDevices' in navigator) &&
         ('getDisplayMedia' in navigator.mediaDevices) &&
         permissions.indexOf('present') >= 0;
-    let local = !!findUpMedia('camera');
+    let local = findUpMedia('camera');
+    let cameraOn = !!local && local.stream !== null &&
+        local.stream.getVideoTracks().length > 0;
 
-    // don't allow multiple presentations
-    setVisibility('presentbutton', canPresent && !local);
-    setVisibility('unpresentbutton', local);
+    // The camera button toggles video only; muting keeps the microphone open.
+    setVisibility('presentbutton', canPresent && !cameraOn);
+    setVisibility('unpresentbutton', canPresent && cameraOn);
 
     setVisibility('mutebutton', !connected || canPresent);
+    setVisibility('raisehandbutton', !!connected);
+    setVisibility('broadcastbutton', canPresent && canFile());
+    setVisibility('invitebutton', !!connected &&
+                  serverConnection.version !== "1" &&
+                  permissions.indexOf('token') >= 0);
 
     // allow multiple shared documents
     setVisibility('sharebutton', canShare);
@@ -573,14 +596,16 @@ getInputElement('hqaudiobox').onchange = function(e) {
     replaceCameraStream();
 };
 
-document.getElementById('mutebutton').onclick = function(e) {
+document.getElementById('mutebutton').onclick = async function(e) {
     e.preventDefault();
     let localMute = getSettings().localMute;
-    if (localMute && !findUpMedia('camera')) {
-        displayMessage('Please use Enable to enable your camera or microphone.');
+    if(localMute && !findUpMedia('camera')) {
+        // Nothing to unmute yet, so open the microphone unmuted.
+        updateSettings({localMute: false});
+        reflectSettings();
+        await addLocalMedia();
     } else {
-        localMute = !localMute;
-        setLocalMute(localMute, true);
+        setLocalMute(!localMute, true);
     }
 };
 
@@ -588,6 +613,37 @@ document.getElementById('sharebutton').onclick = function(e) {
     e.preventDefault();
     addShareMedia();
 };
+
+document.getElementById('broadcastbutton').onclick = function(e) {
+    e.preventDefault();
+    presentFile();
+};
+
+document.getElementById('invitebutton').onclick = function(e) {
+    e.preventDefault();
+    inviteMenu();
+};
+
+document.getElementById('raisehandbutton').onclick = function(e) {
+    e.preventDefault();
+    let raised = !!serverConnection.users[serverConnection.id].data.raisehand;
+    serverConnection.userAction(
+        'setdata', serverConnection.id, {raisehand: raised ? null : true},
+    );
+};
+
+/**
+ * Reflects the local hand-raising state into the dock button.
+ *
+ * @param {boolean} raised
+ */
+function reflectRaiseHand(raised) {
+    let button = document.getElementById('raisehandbutton');
+    button.classList.toggle('active', raised);
+    button.querySelector('.dock-label').textContent =
+        raised ? 'Lower hand' : 'Raise hand';
+    button.title = raised ? 'Lower hand' : 'Raise hand';
+}
 
 getSelectElement('filterselect').onchange = async function(e) {
     if(!(this instanceof HTMLSelectElement))
@@ -1413,6 +1469,12 @@ async function addLocalMedia(localId) {
         }
     }
 
+    if(!audio && !video) {
+        // Both devices are switched off in the settings.
+        displayMessage('No camera or microphone selected');
+        return;
+    }
+
     let old = serverConnection.findByLocalId(localId);
     if(old) {
         // make sure that the camera is released before we try to reopen it
@@ -2186,27 +2248,7 @@ function userMenu(elt) {
         throw new Error("Couldn't find user")
     let items = [];
     if(id === serverConnection.id) {
-        let mydata = serverConnection.users[serverConnection.id].data;
-        if(mydata['raisehand'])
-            items.push({label: 'Unraise hand', onClick: () => {
-                serverConnection.userAction(
-                    'setdata', serverConnection.id, {'raisehand': null},
-                );
-            }});
-        else
-            items.push({label: 'Raise hand', onClick: () => {
-                serverConnection.userAction(
-                    'setdata', serverConnection.id, {'raisehand': true},
-                );
-            }});
-        if(serverConnection.version !== "1" &&
-           serverConnection.permissions.indexOf('token') >= 0) {
-            items.push({label: 'Invite user', onClick: () => {
-                inviteMenu();
-            }});
-        }
-        if(serverConnection.permissions.indexOf('present') >= 0 && canFile())
-            items.push({label: 'Broadcast file', onClick: presentFile});
+        // Raising the hand, inviting and broadcasting live in the call chrome.
         items.push({label: 'Restart media', onClick: renegotiateStreams});
     } else {
         items.push({label: 'Send file', onClick: () => {
@@ -2328,6 +2370,9 @@ function setUserStatus(id, elt, userinfo) {
     elt.classList.toggle('user-status-raisehand', !!userinfo.data.raisehand);
     elt.classList.toggle('user-status-microphone', microphone);
     elt.classList.toggle('user-status-camera', camera);
+
+    if(serverConnection && id === serverConnection.id)
+        reflectRaiseHand(!!userinfo.data.raisehand);
 
     setUserIcon(elt, 'hand', !!userinfo.data.raisehand);
     setUserIcon(elt, 'mic', microphone);
@@ -2574,24 +2619,29 @@ async function gotJoined(kind, group, perms, status, data, error, message) {
        ('getUserMedia' in navigator.mediaDevices) &&
        serverConnection.permissions.indexOf('present') >= 0 &&
        !findUpMedia('camera')) {
-        if(present) {
-            if(present === 'mike')
-                updateSettings({video: ''});
-            else if(present === 'both')
-                delSetting('video');
-            reflectSettings();
+        // We always open a local stream when we may present: muting and
+        // turning the camera off are states of that stream, so that the dock
+        // buttons act immediately instead of having to open devices.
+        switch(present) {
+        case 'both':
+            delSetting('video');
+            updateSettings({localMute: false});
+            break;
+        case 'mike':
+            updateSettings({video: '', localMute: false});
+            break;
+        default:
+            updateSettings({video: '', localMute: true});
+            break;
+        }
+        reflectSettings();
 
-            let button = getButtonElement('presentbutton');
-            button.disabled = true;
-            try {
-                await addLocalMedia();
-            } finally {
-                button.disabled = false;
-            }
-        } else {
-            displayMessage(
-                "Press Enable to enable your camera or microphone"
-            );
+        let button = getButtonElement('presentbutton');
+        button.disabled = true;
+        try {
+            await addLocalMedia();
+        } finally {
+            button.disabled = false;
         }
     }
 }

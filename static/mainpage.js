@@ -79,8 +79,8 @@ function clearError() {
 }
 
 async function listPublicGroups() {
-    let div = document.getElementById('public-groups');
-    let table = document.getElementById('public-groups-table');
+    let section = document.getElementById('public-groups');
+    let list = document.getElementById('public-groups-table');
 
     let l;
     try {
@@ -89,44 +89,49 @@ async function listPublicGroups() {
             throw new Error(`${r.status} ${r.statusText}`);
         l = await r.json();
     } catch(e) {
-        table.textContent = `Couldn't fetch groups: ${e}`;
-        div.classList.remove('nogroups');
-        div.classList.add('groups');
+        list.textContent = `Couldn't fetch groups: ${e}`;
+        section.classList.remove('nogroups');
         return;
     }
 
-    if (l.length === 0) {
-        table.textContent = '(No groups found.)';
-        div.classList.remove('groups');
-        div.classList.add('nogroups');
+    if(l.length === 0) {
+        section.classList.add('nogroups');
         return;
     }
 
-    div.classList.remove('nogroups');
-    div.classList.add('groups');
+    section.classList.remove('nogroups');
 
     for(let i = 0; i < l.length; i++) {
         let group = l[i];
-        let tr = document.createElement('tr');
-        let td = document.createElement('td');
-        let a = document.createElement('a');
-        a.textContent = group.displayName || group.name;
-        a.href = group.location;
-        td.appendChild(a);
-        tr.appendChild(td);
-        let td2 = document.createElement('td');
-        if(group.description)
-            td2.textContent = group.description;
-        tr.appendChild(td2);
-        let td3 = document.createElement('td');
-        if(!group.redirect) {
-            let locked = group.locked ? ', locked' : '';
-            td3.textContent = `(${group.clientCount} clients${locked})`;
-        } else {
-            td3.textContent = '(remote)';
+        let card = document.createElement('a');
+        card.classList.add('group-card');
+        card.href = group.location;
+
+        let name = document.createElement('h3');
+        name.classList.add('group-name');
+        name.textContent = group.displayName || group.name;
+        card.appendChild(name);
+
+        if(group.description) {
+            let description = document.createElement('p');
+            description.classList.add('group-description');
+            description.textContent = group.description;
+            card.appendChild(description);
         }
-        tr.appendChild(td3);
-        table.appendChild(tr);
+
+        let meta = document.createElement('p');
+        meta.classList.add('group-meta');
+        if(group.redirect) {
+            meta.textContent = 'Remote group';
+        } else {
+            let count = group.clientCount;
+            let text = count === 1 ? '1 participant' :
+                `${count} participants`;
+            meta.textContent = group.locked ? `${text} · locked` : text;
+        }
+        card.appendChild(meta);
+
+        list.appendChild(card);
     }
 }
 

@@ -6,6 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="ScreenOrientation" content="autoRotate:disabled">
     <link rel="stylesheet" type="text/css" href="/common.css"/>
+    <link rel="stylesheet" type="text/css" href="/theme.css"/>
     <link rel="stylesheet" type="text/css" href="/galene.css"/>
     <link rel="author" href="https://www.irif.fr/~jch/"/>
     <link rel="stylesheet" type="text/css" href="/third-party/fontawesome/css/fontawesome.min.css"/>
@@ -42,6 +43,9 @@
             <i class="far fa-comment-alt" aria-hidden="true"></i>
             <span id="unreadcount" class="count-badge unread invisible">0</span>
           </button>
+          <button id="invitebutton" class="top-button invisible" title="Invite a user">
+            <i class="fas fa-user-plus" aria-hidden="true"></i>
+          </button>
           <button id="openside" class="top-button" title="Settings" aria-expanded="false">
             <i class="fas fa-sliders-h" aria-hidden="true"></i>
           </button>
@@ -57,13 +61,21 @@
           <span class="dock-icon"><i class="fas fa-video" aria-hidden="true"></i></span>
           <span class="dock-label">Camera</span>
         </button>
-        <button id="unpresentbutton" class="dock-button dock-danger invisible" title="Stop camera and microphone">
+        <button id="unpresentbutton" class="dock-button dock-danger invisible" title="Turn the camera off">
           <span class="dock-icon"><i class="fas fa-video-slash" aria-hidden="true"></i></span>
-          <span class="dock-label">Stop</span>
+          <span class="dock-label">Camera off</span>
         </button>
-        <button id="sharebutton" class="dock-button invisible" title="Share screen">
+        <button id="sharebutton" class="dock-button invisible" title="Share a screen or window">
           <span class="dock-icon"><i class="fas fa-share-square" aria-hidden="true"></i></span>
-          <span class="dock-label">Share</span>
+          <span class="dock-label">Screenshare</span>
+        </button>
+        <button id="raisehandbutton" class="dock-button invisible" title="Raise hand">
+          <span class="dock-icon"><i class="fas fa-hand-paper" aria-hidden="true"></i></span>
+          <span class="dock-label">Raise hand</span>
+        </button>
+        <button id="broadcastbutton" class="dock-button invisible" title="Broadcast an audio or video file">
+          <span class="dock-icon"><i class="fas fa-file-video" aria-hidden="true"></i></span>
+          <span class="dock-label">Broadcast</span>
         </button>
         <button id="leavebutton" class="dock-button dock-leave" title="Leave the call">
           <span class="dock-icon"><i class="fas fa-phone-slash" aria-hidden="true"></i></span>
@@ -114,7 +126,7 @@
               <div class="radio-group">
                 <label class="radio">
                   <input id="presentoff" type="radio" name="presentradio" value="" checked/>
-                  <span>Nothing</span>
+                  <span>Muted, camera off</span>
                 </label>
                 <label class="radio">
                   <input id="presentmike" type="radio" name="presentradio" value="mike"/>
@@ -248,9 +260,6 @@
     <div id="videocontrols-template" class="invisible">
       <div class="video-controls">
         <div class="controls-button controls-left">
-          <span class="video-play" title="Play video">
-            <i class="fas fa-play"></i>
-          </span>
           <span class="volume" title="Volume">
             <i class="fas fa-volume-up volume-mute" aria-hidden="true"></i>
             <input class="volume-slider" type="range" max="100" value="100" min="0" step="5" >

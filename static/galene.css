@@ -1,6 +1,7 @@
-/* Galène in-call UI.  Dark theme, one full-bleed stage with overlay chrome:
-   a translucent top bar, a floating control dock, and sliding panels that
-   never take space away from the video. */
+/* Galène in-call UI: one full-bleed stage with overlay chrome, that is a
+   translucent top bar, a floating control dock, and sliding panels that
+   never take space away from the video.  Colors and primitives come from
+   theme.css. */
 
 :root {
     /* Stacking order, from bottom to top. */
@@ -13,33 +14,9 @@
     --z-login: 70;
     --z-context-menu: 80;
 
-    --bg: #0a0d12;
-    --surface: #131820;
-    --surface-2: #1a212b;
-    --surface-3: #242d3a;
-    --border: rgb(255 255 255 / 9%);
-    --text: #e6ebf2;
-    --text-dim: #96a2b3;
-    --text-mute: #6c7a8c;
-    --accent: #5b7cfa;
-    --accent-strong: #4565f0;
-    --danger: #ef4b5c;
-    --speaking: #34d399;
-    --amber: #f5b544;
-
-    --radius: 14px;
-    --radius-sm: 9px;
-    --radius-pill: 999px;
-    --gap: 10px;
     /* Vertical space kept free for the top bar and the dock. */
     --chrome-top: 56px;
     --chrome-bottom: 84px;
-    --shadow: 0 12px 34px rgb(0 0 0 / 45%);
-
-    /* Typescale and motion shared by the whole page. */
-    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-            "Helvetica Neue", Arial, sans-serif;
-    --transition: .15s ease-out;
 
     /* Styling of the contextual menu used by the participant and message menus. */
     --contextualMenuBg: var(--surface-2);
@@ -52,22 +29,10 @@
     --contextualSeperator: var(--border);
 }
 
-*, *::before, *::after { box-sizing: border-box; }
-
 html, body { height: 100%; }
 
-body.galene {
-    margin: 0;
-    overflow: hidden;
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--font);
-    font-size: 15px;
-    line-height: 1.45;
-    -webkit-font-smoothing: antialiased;
-}
-
-.invisible { display: none !important; }
+/* The stage owns the viewport, the page itself never scrolls. */
+body.galene { overflow: hidden; }
 
 /* Stage */
 
@@ -349,6 +314,10 @@ body.galene {
 
 .dock-button.muted { background: rgb(239 75 92 / 20%); color: #ff9aa3; }
 .dock-button.muted:hover { background: rgb(239 75 92 / 30%); }
+
+/* Toggled-on dock buttons, such as a raised hand. */
+.dock-button.active { background: var(--amber); color: #1a1205; }
+.dock-button.active:hover { background: #ffc65c; }
 
 /* Meter next to the microphone, driven by --mic-level. */
 .level-meter {
@@ -635,85 +604,8 @@ body.galene {
 }
 
 .login-title { margin: 0 0 20px; font-size: 1.25rem; font-weight: 600; }
-
-.field { margin-bottom: 16px; padding: 0; border: none; }
-
-.field > label, .field > legend {
-    display: block;
-    margin-bottom: 6px;
-    font-size: .76rem;
-    font-weight: 600;
-    letter-spacing: .07em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-}
-
-.text-input {
-    width: 100%;
-    height: 42px;
-    padding: 0 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-    color: var(--text);
-    font: inherit;
-}
-
-.text-input:focus {
-    outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgb(91 124 250 / 20%);
-}
-
+/* Radio buttons of the "enable at start" choice. */
 .radio-group { display: flex; flex-direction: column; gap: 8px; }
-
-.radio, .checkbox {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    font-size: .9rem;
-    cursor: pointer;
-}
-
-input[type="radio"], input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
-    margin: 0;
-    accent-color: var(--accent);
-}
-
-.primary-button {
-    width: 100%;
-    height: 44px;
-    border: none;
-    border-radius: var(--radius-sm);
-    background: var(--accent);
-    color: #fff;
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background var(--transition);
-}
-
-.primary-button:hover { background: var(--accent-strong); }
-
-.ghost-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 34px;
-    padding: 0 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--text-dim);
-    font: inherit;
-    font-size: .85rem;
-    cursor: pointer;
-    transition: background var(--transition), color var(--transition);
-}
-
-.ghost-button:hover { background: var(--surface-2); color: var(--text); }
 
 .camera-test {
     margin-top: 20px;
@@ -781,21 +673,6 @@ input[type="radio"], input[type="checkbox"] {
 
 .settings label:first-of-type { margin-top: 0; }
 .settings label.checkbox { display: flex; margin-top: 12px; color: var(--text); }
-
-.select {
-    display: block;
-    width: 100%;
-    height: 36px;
-    padding: 0 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-    color: var(--text);
-    font: inherit;
-    font-size: .88rem;
-}
-
-.select:focus { outline: none; border-color: var(--accent); }
 
 .profile {
     display: flex;

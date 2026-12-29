@@ -5,35 +5,39 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="/common.css">
+    <link rel="stylesheet" href="/theme.css">
     <link rel="stylesheet" href="/mainpage.css">
-    <link rel="stylesheet" type="text/css" href="/galene.css"/>
     <link rel="author" href="https://www.irif.fr/~jch/"/>
   </head>
 
-  <body>
-  
-    <div class="home">
-      <h1 id="title" class="navbar-brand">Galène</h1>
+  <body class="homepage">
 
-      <form id="groupform">
-        <label for="group">Group:</label>
-        <input id="group" type="text" name="group" class="form-control form-control-inline" autofocus/>
-        <input id='submitbutton' type="submit" value="Join" class="btn btn-default btn-large"/><br/>
+    <main class="home">
+      <h1 id="title" class="brand">Galène</h1>
+      <p class="tagline">Join a group, or create your own.</p>
+
+      <form id="groupform" class="join-form">
+        <label for="group" class="field-label">Group</label>
+        <div class="join-row">
+          <input id="group" type="text" name="group" class="text-input"
+                 placeholder="group name" autofocus/>
+          <input id="submitbutton" type="submit" value="Join" class="primary-button"/>
+        </div>
       </form>
 
       <p id="errormessage"></p>
-  
-      <div id="public-groups" class="nogroups">
-        <h2>Public groups</h2>
-  
-        <table id="public-groups-table"></table>
-      </div>
-    </div>
+
+      <section id="public-groups" class="nogroups">
+        <h2 class="section-title">Public groups</h2>
+        <div id="public-groups-table" class="group-list"></div>
+      </section>
+    </main>
+
     <footer class="signature">
       <p><a href="https://galene.org/">Galène</a> by <a href="https://www.irif.fr/~jch/" rel="author">Juliusz Chroboczek</a></p>
     </footer>
-    
+
     <script src="/mainpage.js" defer></script>
-    
+
   </body>
 </html>
