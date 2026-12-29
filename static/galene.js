@@ -203,37 +203,12 @@ function reflectSettings() {
 }
 
 /**
- * Returns true if we should use the mobile layout.  This should be kept
- * in sync with the CSS.
+ * Reflects the media state into the stage: the placeholder is only useful
+ * while nobody is publishing anything.
  */
-function isMobileLayout() {
-    return !!window.matchMedia('only screen and (max-width: 1024px)').matches
-}
-
-/**
- * Conditionally hide the video pane.  If force is true, hide it even if
- * there are videos.
- *
- * @param {boolean} [force]
- */
-function hideVideo(force) {
-    let mediadiv = document.getElementById('peers');
-    if(mediadiv.childElementCount > 0 && !force)
-        return;
-    setVisibility('video-container', false);
-    scheduleReconsiderDownRate();
-}
-
-/**
- * Show the video pane.
- */
-function showVideo() {
+function updateStage() {
     let hasmedia = document.getElementById('peers').childElementCount > 0;
-    if(isMobileLayout()) {
-        setVisibility('show-video', false);
-        setVisibility('collapse-video', hasmedia);
-    }
-    setVisibility('video-container', hasmedia);
+    setVisibility('stage-empty', !hasmedia);
     scheduleReconsiderDownRate();
 }
 
@@ -261,6 +236,8 @@ function isFirefox() {
 function setConnected(connected) {
     let userbox = document.getElementById('profile');
     let connectionbox = document.getElementById('login-container');
+    // The call chrome (top bar, dock, panels) only makes sense once joined.
+    document.body.classList.toggle('in-call', connected);
     if(connected) {
         clearChat();
         let testCamera =  /** @type{HTMLDetailsElement} */
@@ -274,9 +251,10 @@ function setConnected(connected) {
             scheduleReconsiderDownRate();
         }
     } else {
+        openPanel(null);
         userbox.classList.add('invisible');
         connectionbox.classList.remove('invisible');
-        hideVideo();
+        updateStage();
         window.onresize = null;
     }
 }
@@ -438,11 +416,7 @@ function setViewportHeight() {
     document.documentElement.style.setProperty(
         '--vh', `${window.innerHeight/100}px`,
     );
-    if (!getVisibility('left')) {
-        showVideo();
-    }
-    // Ajust video component size
-    resizePeers();
+    updateStage();
 }
 
 // On resize and orientation change, we update viewport height
@@ -469,7 +443,6 @@ getButtonElement('presentbutton').onclick = async function(e) {
 getButtonElement('unpresentbutton').onclick = function(e) {
     e.preventDefault();
     closeUpMedia('camera');
-    resizePeers();
 };
 
 /**
@@ -510,8 +483,6 @@ function setButtonsVisibility() {
         ('getDisplayMedia' in navigator.mediaDevices) &&
         permissions.indexOf('present') >= 0;
     let local = !!findUpMedia('camera');
-    let mediacount = document.getElementById('peers').childElementCount;
-    let mobilelayout = isMobileLayout();
 
     // don't allow multiple presentations
     setVisibility('presentbutton', canPresent && !local);
@@ -525,8 +496,6 @@ function setButtonsVisibility() {
     setVisibility('mediaoptions', canPresent);
     setVisibility('sendform', canPresent);
     setVisibility('simulcastform', canPresent);
-
-    setVisibility('collapse-video', mediacount && mobilelayout);
 }
 
 /**
@@ -548,6 +517,9 @@ function setLocalMute(mute, reflect) {
         icon.classList.add('fa-microphone');
         button.classList.remove('muted');
     }
+    // The label names the action, the muted style names the state.
+    button.querySelector('.dock-label').textContent = mute ? 'Unmute' : 'Mute';
+    button.title = mute ? 'Unmute microphone' : 'Mute microphone';
     if(reflect)
         updateSettings({localMute: mute});
 }
@@ -817,6 +789,9 @@ function gotDownStats(stats) {
             maxEnergy = Math.max(maxEnergy, energy);
     });
 
+    // The measured energy scales with the square of the volume.
+    setVoiceLevel(c.localId, Math.sqrt(maxEnergy) / activityDetectionThreshold);
+
     // totalAudioEnergy is defined as the integral of the square of the
     // volume, so square the threshold.
     if(maxEnergy > activityDetectionThreshold * activityDetectionThreshold) {
@@ -827,6 +802,152 @@ function gotDownStats(stats) {
         if(!last || Date.now() - last > activityDetectionPeriod)
             setActive(c, false);
     }
+}
+
+
+/**
+ * Reflects a measured loudness into a peer tile, clamped to 0..1, so that
+ * the CSS can render the speaking indicator.
+ *
+ * @param {string} localId
+ * @param {number} level
+ */
+function setVoiceLevel(localId, level) {
+    let peer = document.getElementById('peer-' + localId);
+    if(peer)
+        peer.style.setProperty(
+            '--level', Math.max(0, Math.min(1, level)).toFixed(2),
+        );
+}
+
+/* Local microphone monitoring.
+ *
+ * The local stream is muted for playback, so its loudness is measured with
+ * a WebAudio analyser instead of with statistics.  This drives the meter in
+ * the control dock, and the speaking highlight on our own tile.
+ */
+
+/** @type {AudioContext|null} */
+let micAudioContext = null;
+/** @type {MediaStreamAudioSourceNode|null} */
+let micSource = null;
+/** @type {AnalyserNode|null} */
+let micAnalyser = null;
+/** @type {Float32Array|null} */
+let micSamples = null;
+let micLocalId = null;
+let micFrame = null;
+let micLastSample = 0;
+let micSpeaking = false;
+let micQuietSince = 0;
+
+const micSampleInterval = 50;
+
+/** @returns {AudioContext} */
+function micContext() {
+    if(!micAudioContext)
+        micAudioContext = new AudioContext();
+    if(micAudioContext.state === 'suspended')
+        micAudioContext.resume().catch(e => console.warn(e));
+    return micAudioContext;
+}
+
+/**
+ * Watches the audio of a local camera stream.
+ *
+ * @param {MediaStream} stream
+ * @param {string} localId
+ */
+function setMicMonitor(stream, localId) {
+    stopMicMonitor();
+    if(stream.getAudioTracks().length === 0)
+        return;
+
+    micSource = micContext().createMediaStreamSource(stream);
+    micAnalyser = micAudioContext.createAnalyser();
+    micAnalyser.fftSize = 512;
+    micSource.connect(micAnalyser);
+    micSamples = new Float32Array(micAnalyser.fftSize);
+    micLocalId = localId;
+    micQuietSince = 0;
+    micFrame = requestAnimationFrame(updateMicMonitor);
+}
+
+/**
+ * Stops watching the microphone.  If localId is given, only do so when it
+ * matches the stream being watched.
+ *
+ * @param {string|null} [localId]
+ */
+function stopMicMonitor(localId) {
+    if(localId !== undefined && localId !== null && localId !== micLocalId)
+        return;
+    if(micFrame !== null) {
+        cancelAnimationFrame(micFrame);
+        micFrame = null;
+    }
+    if(micSource) {
+        micSource.disconnect();
+        micSource = null;
+    }
+    micAnalyser = null;
+    micSamples = null;
+    if(micLocalId) {
+        setVoiceLevel(micLocalId, 0);
+        reflectOwnSpeaking(false);
+    }
+    micLocalId = null;
+    micSpeaking = false;
+}
+
+/**
+ * @param {number} timestamp
+ */
+function updateMicMonitor(timestamp) {
+    micFrame = requestAnimationFrame(updateMicMonitor);
+    if(!micAnalyser || !micSamples || !micLocalId)
+        return;
+    if(timestamp - micLastSample < micSampleInterval)
+        return;
+    micLastSample = timestamp;
+
+    micAnalyser.getFloatTimeDomainData(micSamples);
+    let sum = 0;
+    for(let i = 0; i < micSamples.length; i++)
+        sum += micSamples[i] * micSamples[i];
+    // The RMS amplitude is small for speech, hence the gain.
+    let level = Math.min(1, Math.sqrt(sum / micSamples.length) * 6);
+
+    setVoiceLevel(micLocalId, level);
+    document.getElementById('mutebutton')
+        .style.setProperty('--mic-level', level.toFixed(2));
+
+    let speaking = level > activityDetectionThreshold;
+    if(speaking)
+        micQuietSince = 0;
+    else if(!micQuietSince)
+        micQuietSince = Date.now();
+    let active = speaking ||
+        Date.now() - micQuietSince < activityDetectionPeriod;
+    if(active !== micSpeaking) {
+        micSpeaking = active;
+        reflectOwnSpeaking(active);
+    }
+}
+
+/**
+ * @param {boolean} speaking
+ */
+function reflectOwnSpeaking(speaking) {
+    document.getElementById('mutebutton')
+        .classList.toggle('speaking', speaking);
+    let peer = document.getElementById('peer-' + micLocalId);
+    if(peer)
+        peer.classList.toggle('peer-active', speaking);
+    let user = serverConnection &&
+        document.getElementById('user-' + serverConnection.id);
+    if(user)
+        user.classList.toggle('user-status-active', speaking);
 }
 
 /**
@@ -1082,12 +1203,16 @@ async function setUpStream(c, stream) {
     c.onclose = async replace => {
         await removeFilter(c);
         if(!replace) {
+            stopMicMonitor(c.localId);
             stopStream(c.stream);
             if(c.userdata.onclose)
                 c.userdata.onclose.call(c);
             delMedia(c.localId);
         }
-    }
+    };
+
+    if(c.label === 'camera')
+        setMicMonitor(stream, c.localId);
 
     await setFilter(c);
 
@@ -1608,6 +1733,9 @@ async function setMedia(c, mirror, video) {
         div = document.createElement('div');
         div.id = 'peer-' + c.localId;
         div.classList.add('peer');
+        if(c.label === 'screenshare' || c.label === 'file')
+            div.classList.add('peer-share');
+        div.dataset.initials = initialsOf(c.username || '');
         let peersdiv = document.getElementById('peers');
         peersdiv.appendChild(div);
     }
@@ -1667,8 +1795,7 @@ async function setMedia(c, mirror, video) {
     setUpLabel(c, '');
     setMediaStatus(c);
 
-    showVideo();
-    resizePeers();
+    updateStage();
 }
 
 
@@ -1677,21 +1804,13 @@ async function setMedia(c, mirror, video) {
  * @param {HTMLElement} elt
  */
 function showHideMedia(c, elt) {
-    let display = c.up || getSettings().displayAll;
-    if(!display && c.stream) {
-        let tracks = c.stream.getTracks();
-        for(let i = 0; i < tracks.length; i++) {
-            let t = tracks[i];
-            if(t.kind === 'video') {
-                display = true;
-                break;
-            }
-        }
-    }
-    if(display)
-        elt.classList.remove('peer-hidden');
-    else
-        elt.classList.add('peer-hidden');
+    let hasVideo = !!c.stream && c.stream.getVideoTracks().length > 0;
+    // Our own streams always get a tile, a remote one only when it is on
+    // camera or when the user asked to see audio-only participants.
+    let show = c.up || hasVideo || !!getSettings().displayAll;
+    elt.classList.toggle('peer-hidden', !show);
+    // Peers without video keep their tile, rendered as an initials card.
+    elt.classList.toggle('peer-audioonly', !hasVideo);
 }
 
 /**
@@ -1887,8 +2006,7 @@ function delMedia(localId) {
     mediadiv.removeChild(peer);
 
     setButtonsVisibility();
-    resizePeers();
-    hideVideo();
+    updateStage();
 }
 
 /**
@@ -1952,44 +2070,6 @@ function updateLabelElement(label) {
     } else {
         label.textContent = defaultText;
         label.classList.remove('label-fallback');
-    }
-}
-
-function resizePeers() {
-    // Window resize can call this method too early
-    if (!serverConnection)
-        return;
-    let count =
-        Object.keys(serverConnection.up).length +
-        Object.keys(serverConnection.down).length;
-    let peers = document.getElementById('peers');
-    let columns = Math.ceil(Math.sqrt(count));
-    if (!count)
-        // No video, nothing to resize.
-        return;
-    let container = document.getElementById("video-container");
-    // Peers div has total padding of 40px, we remove 40 on offsetHeight
-    // Grid has row-gap of 5px
-    let rows = Math.ceil(count / columns);
-    let margins = (rows - 1) * 5 + 40;
-
-    if (count <= 2 && container.offsetHeight > container.offsetWidth) {
-        peers.style['grid-template-columns'] = "repeat(1, 1fr)";
-        rows = count;
-    } else {
-        peers.style['grid-template-columns'] = `repeat(${columns}, 1fr)`;
-    }
-    if (count === 1)
-        return;
-    let max_video_height = (peers.offsetHeight - margins) / rows;
-    let media_list = peers.querySelectorAll(".media");
-    for(let i = 0; i < media_list.length; i++) {
-        let media = media_list[i];
-        if(!(media instanceof HTMLMediaElement)) {
-            console.warn('Unexpected media');
-            continue;
-        }
-        media.style['max-height'] = max_video_height + "px";
     }
 }
 
@@ -2167,7 +2247,7 @@ function addUser(id, userinfo) {
     let div = document.getElementById('users');
     let user = document.createElement('div');
     user.id = 'user-' + id;
-    user.classList.add("user-p");
+    user.classList.add("user-entry");
     setUserStatus(id, user, userinfo);
     user.addEventListener('click', function(e) {
         let elt = e.currentTarget;
@@ -2183,6 +2263,7 @@ function addUser(id, userinfo) {
             div.appendChild(user);
         else
             div.insertBefore(user, us[0]);
+        updateParticipantCount();
         return;
     }
 
@@ -2196,12 +2277,14 @@ function addUser(id, userinfo) {
             let childname = (childuser && childuser.username) || null;
             if(!childname || stringCompare(childname, userinfo.username) > 0) {
                 div.insertBefore(user, child);
+                updateParticipantCount();
                 return;
             }
         }
     }
 
     div.appendChild(user);
+    updateParticipantCount();
 }
 
  /**
@@ -2223,13 +2306,16 @@ function changeUser(id, userinfo) {
  * @param {user} userinfo
  */
 function setUserStatus(id, elt, userinfo) {
-    elt.textContent = userinfo.username ? userinfo.username : '(anon)';
-    if(userinfo.data.raisehand)
-        elt.classList.add('user-status-raisehand');
-    else
-        elt.classList.remove('user-status-raisehand');
+    if(elt.children.length === 0)
+        elt.appendChild(newUserContent());
 
-    let microphone=false, camera = false;
+    let username = userinfo.username ? userinfo.username : '(anon)';
+    let avatar = /** @type{HTMLElement} */(elt.children[0]);
+    let name = /** @type{HTMLElement} */(elt.children[1]);
+    avatar.textContent = initialsOf(username);
+    name.textContent = username;
+
+    let microphone = false, camera = false;
     for(let label in userinfo.streams) {
         for(let kind in userinfo.streams[label]) {
             if(kind === 'audio')
@@ -2238,16 +2324,62 @@ function setUserStatus(id, elt, userinfo) {
                 camera = true;
         }
     }
-    if(camera) {
-        elt.classList.remove('user-status-microphone');
-        elt.classList.add('user-status-camera');
-    } else if(microphone) {
-        elt.classList.add('user-status-microphone');
-        elt.classList.remove('user-status-camera');
-    } else {
-        elt.classList.remove('user-status-microphone');
-        elt.classList.remove('user-status-camera');
+
+    elt.classList.toggle('user-status-raisehand', !!userinfo.data.raisehand);
+    elt.classList.toggle('user-status-microphone', microphone);
+    elt.classList.toggle('user-status-camera', camera);
+
+    setUserIcon(elt, 'hand', !!userinfo.data.raisehand);
+    setUserIcon(elt, 'mic', microphone);
+    setUserIcon(elt, 'camera', camera);
+}
+
+/**
+ * Builds the fixed content of a participant entry: the avatar and name are
+ * filled in by setUserStatus, the status icons are toggled on and off.
+ */
+function newUserContent() {
+    let content = document.createDocumentFragment();
+    let avatar = document.createElement('span');
+    avatar.classList.add('user-avatar');
+    let name = document.createElement('span');
+    name.classList.add('user-name');
+    let icons = document.createElement('span');
+    icons.classList.add('user-icons');
+    for(let [kind, iconClass] of
+        [['hand', 'fa-hand-paper'], ['mic', 'fa-microphone'],
+         ['camera', 'fa-video']]) {
+        let icon = document.createElement('i');
+        icon.classList.add('fas', iconClass, `user-icon-${kind}`, 'invisible');
+        icons.appendChild(icon);
     }
+    content.append(avatar, name, icons);
+    return content;
+}
+
+/**
+ * @param {HTMLElement} elt
+ * @param {string} kind
+ * @param {boolean} visible
+ */
+function setUserIcon(elt, kind, visible) {
+    let icon = elt.querySelector(`.user-icon-${kind}`);
+    if(icon)
+        icon.classList.toggle('invisible', !visible);
+}
+
+/**
+ * Initials used on avatar badges, e.g. "Juliusz Chroboczek" gives "JC".
+ *
+ * @param {string} username
+ */
+function initialsOf(username) {
+    let parts = username.trim().split(/[\s._-]+/).filter(p => p.length > 0);
+    if(parts.length === 0)
+        return '?';
+    if(parts.length === 1)
+        return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
 /**
@@ -2257,6 +2389,12 @@ function delUser(id) {
     let div = document.getElementById('users');
     let user = document.getElementById('user-' + id);
     div.removeChild(user);
+    updateParticipantCount();
+}
+
+function updateParticipantCount() {
+    let count = document.getElementById('users').childElementCount;
+    document.getElementById('participantcount').textContent = count.toString();
 }
 
 /**
@@ -3043,6 +3181,9 @@ function addToChatbox(id, peerId, dest, nick, time, privileged, history, kind, m
         box.scrollTop = box.scrollHeight - box.clientHeight;
     }
 
+    if(!history && peerId !== (serverConnection && serverConnection.id))
+        noteUnreadMessage();
+
     return;
 }
 
@@ -3137,6 +3278,7 @@ function clearChat(id, userId) {
     let box = document.getElementById('box');
     if(!id && !userId) {
         box.textContent = '';
+        clearUnreadMessages();
         return;
     }
 
@@ -3930,44 +4072,6 @@ document.getElementById('input').onkeypress = function(e) {
     }
 };
 
-function chatResizer(e) {
-    e.preventDefault();
-    let full_width = document.getElementById("mainrow").offsetWidth;
-    let left = document.getElementById("left");
-    let right = document.getElementById("right");
-
-    let start_x = e.clientX;
-    let start_width = left.offsetWidth;
-
-    function start_drag(e) {
-        let left_width = (start_width + e.clientX - start_x) * 100 / full_width;
-        // set min chat width to 300px
-        let min_left_width = 300 * 100 / full_width;
-        if (left_width < min_left_width) {
-          return;
-        }
-        left.style.flex = left_width.toString();
-        right.style.flex = (100 - left_width).toString();
-    }
-    function stop_drag(e) {
-        document.documentElement.removeEventListener(
-            'mousemove', start_drag, false,
-        );
-        document.documentElement.removeEventListener(
-            'mouseup', stop_drag, false,
-        );
-    }
-
-    document.documentElement.addEventListener(
-        'mousemove', start_drag, false,
-    );
-    document.documentElement.addEventListener(
-        'mouseup', stop_drag, false,
-    );
-}
-
-document.getElementById('resizer').addEventListener('mousedown', chatResizer, false);
-
 /**
  * @param {unknown} message
  * @param {string} [level]
@@ -4114,63 +4218,83 @@ getSelectElement('test-audioselect').onchange = async function(e) {
 
 document.getElementById('disconnectbutton').onclick = function(e) {
     serverConnection.close();
-    closeNav();
+    openPanel(null);
 };
 
-function openNav() {
-    document.getElementById("sidebarnav").classList.add("is-open");
+document.getElementById('leavebutton').onclick = function(e) {
+    e.preventDefault();
+    serverConnection.close();
+    openPanel(null);
+};
+
+/* Overlay panels.  They cover the stage instead of shrinking it, and only
+   one of them is open at a time.  Each is toggled by one top-bar button. */
+
+const overlayPanels = {
+    participants: 'participantsbutton',
+    left: 'chatbutton',
+    sidebarnav: 'openside',
+};
+
+let unreadMessages = 0;
+
+/**
+ * Opens a panel, closing the others.  Pass null to close them all.
+ *
+ * @param {string|null} id
+ */
+function openPanel(id) {
+    for(let panel in overlayPanels) {
+        let open = panel === id;
+        setVisibility(panel, open);
+        let button = document.getElementById(overlayPanels[panel]);
+        button.classList.toggle('active', open);
+        button.setAttribute('aria-expanded', open.toString());
+    }
+    if(id === 'left')
+        clearUnreadMessages();
 }
 
-function closeNav() {
-    document.getElementById("sidebarnav").classList.remove("is-open");
+/** @param {string} id */
+function togglePanel(id) {
+    openPanel(getVisibility(id) ? null : id);
 }
 
-document.getElementById('sidebarCollapse').onclick = function(e) {
-    document.getElementById("left-sidebar").classList.toggle("active");
-    document.getElementById("mainrow").classList.toggle("full-width-active");
-};
+for(let panel in overlayPanels) {
+    document.getElementById(overlayPanels[panel]).onclick = function(e) {
+        e.preventDefault();
+        togglePanel(panel);
+    };
+}
 
-document.getElementById('openside').onclick = function(e) {
-    e.preventDefault();
-    if(document.getElementById("sidebarnav").classList.contains("is-open"))
-        closeNav();
-    else
-        openNav();
-};
+for(let id of ['closeparticipants', 'close-chat', 'clodeside']) {
+    document.getElementById(id).onclick = function(e) {
+        e.preventDefault();
+        openPanel(null);
+    };
+}
 
+addEventListener('keydown', function(e) {
+    if(e.key === 'Escape' && !document.getElementById('invite-dialog').open)
+        openPanel(null);
+});
 
-document.getElementById('clodeside').onclick = function(e) {
-    e.preventDefault();
-    closeNav();
-};
+/**
+ * Counts a message that arrived while the chat panel was closed.
+ */
+function noteUnreadMessage() {
+    if(getVisibility('left'))
+        return;
+    unreadMessages++;
+    let badge = document.getElementById('unreadcount');
+    badge.textContent = unreadMessages.toString();
+    badge.classList.remove('invisible');
+}
 
-document.getElementById('collapse-video').onclick = function(e) {
-    e.preventDefault();
-    setVisibility('collapse-video', false);
-    setVisibility('show-video', true);
-    hideVideo(true);
-};
-
-document.getElementById('show-video').onclick = function(e) {
-    e.preventDefault();
-    setVisibility('video-container', true);
-    setVisibility('collapse-video', true);
-    setVisibility('show-video', false);
-};
-
-document.getElementById('close-chat').onclick = function(e) {
-    e.preventDefault();
-    setVisibility('left', false);
-    setVisibility('show-chat', true);
-    resizePeers();
-};
-
-document.getElementById('show-chat').onclick = function(e) {
-    e.preventDefault();
-    setVisibility('left', true);
-    setVisibility('show-chat', false);
-    resizePeers();
-};
+function clearUnreadMessages() {
+    unreadMessages = 0;
+    document.getElementById('unreadcount').classList.add('invisible');
+}
 
 async function serverConnect() {
     if(serverConnection && serverConnection.socket)
