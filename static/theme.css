@@ -1,29 +1,76 @@
-/* Design tokens and primitives shared by the Galène pages. */
+/* Design tokens and primitives shared by the Galène pages.  The dark palette
+   below is the default; theme.js writes data-theme on the root element, so
+   the light one applies because the browser asks for it, or because the
+   user forced it. */
 
 :root {
+    color-scheme: dark;
+
     --bg: #0a0d12;
     --surface: #131820;
     --surface-2: #1a212b;
     --surface-3: #242d3a;
     --border: rgb(255 255 255 / 9%);
+    --border-strong: rgb(255 255 255 / 14%);
     --text: #e6ebf2;
     --text-dim: #96a2b3;
     --text-mute: #6c7a8c;
     --accent: #5b7cfa;
     --accent-strong: #4565f0;
+    --accent-hover: #7f9bff;
     --danger: #ef4b5c;
+    --danger-strong: #d93b4c;
     --speaking: #34d399;
     --amber: #f5b544;
+    --on-amber: #1a1205;
+
+    /* Glow at the centre of the stage and of the login screen. */
+    --stage-glow: #131b26;
+    /* Tints laid over video; video is dark in both themes, so this ink is
+       the same in both. */
+    --overlay: rgb(6 9 13 / 62%);
+    --overlay-strong: rgb(6 9 13 / 78%);
+    --overlay-ink: #e6ebf2;
 
     --radius: 14px;
     --radius-sm: 9px;
     --radius-pill: 999px;
     --gap: 10px;
     --shadow: 0 12px 34px rgb(0 0 0 / 45%);
+    --shadow-sm: 0 1px 3px rgb(0 0 0 / 45%);
+    --shadow-menu: 0 8px 24px rgb(0 0 0 / 50%);
+    --backdrop: rgb(4 6 10 / 65%);
 
     --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
             "Helvetica Neue", Arial, sans-serif;
     --transition: .15s ease-out;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+
+    --bg: #eef1f7;
+    --surface: #ffffff;
+    --surface-2: #f4f7fc;
+    --surface-3: #e4eaf4;
+    --border: rgb(16 24 40 / 12%);
+    --border-strong: rgb(16 24 40 / 24%);
+    --text: #131a26;
+    --text-dim: #4d5a6e;
+    --text-mute: #78859a;
+    --accent: #3d5ff0;
+    --accent-strong: #2c4bd8;
+    --accent-hover: #2c4bd8;
+    --danger: #dc3445;
+    --danger-strong: #c0293a;
+    --speaking: #0f9f6e;
+    --amber: #e8a33a;
+    --on-amber: #241703;
+    --stage-glow: #ffffff;
+    --shadow: 0 10px 28px rgb(16 24 40 / 14%);
+    --shadow-sm: 0 1px 3px rgb(16 24 40 / 12%);
+    --shadow-menu: 0 8px 24px rgb(16 24 40 / 16%);
+    --backdrop: rgb(20 26 36 / 35%);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -44,7 +91,7 @@ a {
     transition: color var(--transition);
 }
 
-a:hover { color: #7f9bff; }
+a:hover { color: var(--accent-hover); }
 
 .invisible { display: none !important; }
 
@@ -76,7 +123,7 @@ a:hover { color: #7f9bff; }
 .text-input:focus {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgb(91 124 250 / 20%);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .select {
@@ -143,3 +190,24 @@ input[type="radio"], input[type="checkbox"] {
 }
 
 .ghost-button:hover { background: var(--surface-2); color: var(--text); }
+
+/* Icon button that cycles the theme, see theme.js. */
+
+.theme-toggle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: background var(--transition), color var(--transition);
+}
+
+.theme-toggle:hover { background: var(--surface-2); color: var(--text); }
+
+.theme-toggle svg { display: block; }

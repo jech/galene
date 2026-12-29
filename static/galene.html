@@ -14,6 +14,7 @@
     <link rel="stylesheet" type="text/css" href="/third-party/fontawesome/css/regular.min.css"/>
     <link rel="stylesheet" type="text/css" href="/third-party/toastify/toastify.css"/>
     <link rel="stylesheet" type="text/css" href="/third-party/contextual/contextual.css"/>
+    <script src="/theme.js"></script>
   </head>
 
   <body class="galene">
@@ -110,7 +111,11 @@
 
       <div class="login-container invisible" id="login-container">
         <div class="login-card">
-          <h2 class="login-title">Join the call</h2>
+          <div class="login-header">
+            <h2 class="login-title">Join the call</h2>
+            <button class="theme-toggle" data-theme-toggle
+                    title="Theme"></button>
+          </div>
           <form id="loginform" class="loginform">
             <div id="userform" class="field">
               <label for="username">Username</label>
@@ -271,6 +276,19 @@
             <input id="displayallbox" type="checkbox" checked/>
             <span>Show audio-only participants</span>
           </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Appearance</legend>
+          <div class="setting"
+               title="Light or dark colors.  Auto follows the browser's setting.">
+            <label for="themeselect">Theme</label>
+            <select id="themeselect" class="select" data-theme-select>
+              <option value="auto" selected>auto</option>
+              <option value="light">light</option>
+              <option value="dark">dark</option>
+            </select>
+          </div>
         </fieldset>
       </div>
     </aside>

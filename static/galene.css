@@ -21,7 +21,7 @@
 
     /* Styling of the contextual menu used by the participant and message menus. */
     --contextualMenuBg: var(--surface-2);
-    --contextualMenuShadow: 0 8px 24px rgb(0 0 0 / 50%);
+    --contextualMenuShadow: var(--shadow-menu);
     --contextualMenuRadius: var(--radius-sm);
     --contextualMenuText: var(--text);
     --contextualSubMenuBg: var(--surface-2);
@@ -50,7 +50,7 @@ body.galene { overflow: hidden; }
     display: flex;
     flex-direction: column;
     padding: var(--chrome-top) var(--gap) var(--chrome-bottom);
-    background: radial-gradient(circle at 50% 25%, #131b26 0%, #080b10 70%);
+    background: radial-gradient(circle at 50% 25%, var(--stage-glow) 0%, var(--bg) 70%);
 }
 
 /* Participants without video, either as the only thing on screen or as a
@@ -102,10 +102,11 @@ body.galene { overflow: hidden; }
     position: relative;
     min-width: 0;
     aspect-ratio: 16 / 9;
+    border: 1px solid var(--border);
     border-radius: var(--radius);
     overflow: hidden;
     background: var(--surface);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 45%);
+    box-shadow: var(--shadow-sm);
     transition: box-shadow var(--transition);
 }
 
@@ -125,7 +126,8 @@ body.galene { overflow: hidden; }
     width: 100%;
     height: 100%;
     object-fit: cover;
-    background: #04070b;
+    /* Letterboxing stays black in both themes. */
+    background: #000;
 }
 
 .media-failed { filter: grayscale(.6) contrast(.6); }
@@ -182,9 +184,9 @@ body.galene { overflow: hidden; }
     max-width: calc(100% - 16px);
     padding: 3px 9px;
     border-radius: var(--radius-sm);
-    background: rgb(6 9 13 / 62%);
+    background: var(--overlay);
     backdrop-filter: blur(8px);
-    color: var(--text);
+    color: var(--overlay-ink);
     font-size: .78rem;
     font-weight: 500;
     white-space: nowrap;
@@ -267,7 +269,8 @@ body.galene { overflow: hidden; }
     justify-content: space-between;
     gap: 12px;
     padding: 10px 14px;
-    background: linear-gradient(to bottom, rgb(6 9 13 / 75%), rgb(6 9 13 / 0%));
+    background: linear-gradient(to bottom,
+                color-mix(in srgb, var(--bg) 75%, transparent), transparent);
     z-index: var(--z-topbar);
     pointer-events: none;
 }
@@ -296,7 +299,7 @@ body.galene { overflow: hidden; }
     padding: 0 12px;
     border: 1px solid var(--border);
     border-radius: var(--radius-pill);
-    background: rgb(19 24 32 / 70%);
+    background: color-mix(in srgb, var(--surface) 70%, transparent);
     backdrop-filter: blur(12px);
     color: var(--text);
     font: inherit;
@@ -317,7 +320,7 @@ body.galene { overflow: hidden; }
     min-width: 20px;
     padding: 1px 6px;
     border-radius: var(--radius-pill);
-    background: rgb(255 255 255 / 10%);
+    background: color-mix(in srgb, var(--text) 12%, transparent);
     font-size: .74rem;
     font-weight: 600;
     text-align: center;
@@ -339,7 +342,7 @@ body.galene { overflow: hidden; }
     padding: 8px;
     border: 1px solid var(--border);
     border-radius: var(--radius-pill);
-    background: rgb(19 24 32 / 80%);
+    background: color-mix(in srgb, var(--surface) 80%, transparent);
     backdrop-filter: blur(16px);
     box-shadow: var(--shadow);
     z-index: var(--z-dock);
@@ -351,7 +354,7 @@ body.galene { overflow: hidden; }
     gap: 9px;
     height: 44px;
     padding: 0 18px 0 15px;
-    border: none;
+    border: 1px solid var(--border);
     border-radius: var(--radius-pill);
     background: var(--surface-2);
     color: var(--text);
@@ -371,7 +374,7 @@ body.galene { overflow: hidden; }
 .dock-icon { display: grid; place-items: center; font-size: 1.05rem; }
 
 .dock-leave { background: var(--danger); color: #fff; }
-.dock-leave:hover { background: #d93b4c; }
+.dock-leave:hover { background: var(--danger-strong); }
 
 /* Toggled-on states, one accent color for all of them: camera on,
    microphone live, hand raised, screen shared. */
@@ -387,9 +390,12 @@ body.galene { overflow: hidden; }
     width: 4px;
     height: 20px;
     border-radius: 2px;
-    background: rgb(255 255 255 / 14%);
+    background: color-mix(in srgb, var(--text) 16%, transparent);
     overflow: hidden;
 }
+
+/* On an accent button the meter has to stay light in both themes. */
+.dock-button.active .level-meter { background: rgb(255 255 255 / 30%); }
 
 .level-meter i {
     display: block;
@@ -415,7 +421,7 @@ body.galene { overflow: hidden; }
     width: min(340px, calc(100% - 28px));
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: rgb(19 24 32 / 92%);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
     backdrop-filter: blur(18px);
     box-shadow: var(--shadow);
     overflow: hidden;
@@ -550,8 +556,12 @@ body.galene { overflow: hidden; }
     word-wrap: break-word;
 }
 
-.message-sender { margin-left: auto; background: rgb(91 124 250 / 22%); }
-.message-private { border: 1px solid rgb(255 255 255 / 14%); }
+.message-sender {
+    margin-left: auto;
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.message-private { border: 1px solid var(--border-strong); }
 
 .message-private .message-header::after {
     content: " (private)";
@@ -625,7 +635,7 @@ body.galene { overflow: hidden; }
 .chat-input:focus {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgb(91 124 250 / 20%);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .chat-send {
@@ -651,7 +661,7 @@ body.galene { overflow: hidden; }
     display: grid;
     place-items: center;
     padding: 24px;
-    background: radial-gradient(circle at 50% 0%, #16202e 0%, #0a0d12 65%);
+    background: radial-gradient(circle at 50% 0%, var(--stage-glow) 0%, var(--bg) 65%);
     overflow-y: auto;
     z-index: var(--z-login);
 }
@@ -665,7 +675,16 @@ body.galene { overflow: hidden; }
     box-shadow: var(--shadow);
 }
 
-.login-title { margin: 0 0 20px; font-size: 1.25rem; font-weight: 600; }
+.login-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.login-title { margin: 0; font-size: 1.25rem; font-weight: 600; }
+
 /* Radio buttons of the "enable at start" choice. */
 .radio-group { display: flex; flex-direction: column; gap: 8px; }
 
@@ -693,7 +712,7 @@ body.galene { overflow: hidden; }
     display: block;
     width: 100%;
     border-radius: var(--radius-sm);
-    background: #04070b;
+    background: #000;
     transform: scaleX(-1);
 }
 
@@ -796,7 +815,7 @@ body.galene { overflow: hidden; }
     gap: 12px;
     padding: 8px;
     background: linear-gradient(to top, rgb(0 0 0 / 55%), rgb(0 0 0 / 0%));
-    color: var(--text);
+    color: var(--overlay-ink);
     font-size: .95rem;
     opacity: 0;
     transition: opacity .18s ease-out;
@@ -838,8 +857,8 @@ body.galene { overflow: hidden; }
     max-width: 100%;
     padding: 6px 14px;
     border-radius: var(--radius-sm);
-    background: rgb(6 9 13 / 78%);
-    color: var(--text);
+    background: var(--overlay-strong);
+    color: var(--overlay-ink);
     font-size: 1.05rem;
     text-align: center;
 }
@@ -855,7 +874,7 @@ body.galene { overflow: hidden; }
     box-shadow: var(--shadow);
 }
 
-.dialog::backdrop { background: rgb(4 6 10 / 65%); }
+.dialog::backdrop { background: var(--backdrop); }
 
 .dialog-form { display: grid; gap: 4px; min-width: min(340px, 80vw); }
 
@@ -987,7 +1006,7 @@ body.galene { overflow: hidden; }
 /* Chat and file offer toasts are clickable. */
 #toasts .toastify.chat-notification,
 #toasts .toastify.file-offer-notification {
-    border: 1px solid rgb(91 124 250 / 40%);
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
     cursor: pointer;
 }
 
@@ -998,8 +1017,8 @@ body.galene { overflow: hidden; }
 
 #toasts .toastify.error { background: var(--danger); color: #fff; }
 #toasts .toastify.error .toast-close { color: #fff; }
-#toasts .toastify.warning { background: var(--amber); color: #1a1205; }
-#toasts .toastify.warning .toast-close { color: #1a1205; }
+#toasts .toastify.warning { background: var(--amber); color: var(--on-amber); }
+#toasts .toastify.warning .toast-close { color: var(--on-amber); }
 #toasts .toastify.info { background: var(--surface-3); color: var(--text); }
 #toasts .toastify.info .toast-close { color: var(--text); }
 

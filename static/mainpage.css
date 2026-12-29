@@ -7,6 +7,13 @@ body.homepage {
     padding: 24px;
 }
 
+/* The theme button sits in the corner, out of the way of the column. */
+body.homepage .theme-toggle {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+}
+
 .home {
     width: 100%;
     max-width: 680px;
