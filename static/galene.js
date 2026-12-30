@@ -125,6 +125,14 @@ function reflectSettings() {
     }
     audioselect.value = settings.audio;
 
+    let speakerselect = getSelectElement('speakerselect');
+    if(!settings.hasOwnProperty('speaker') ||
+       !selectOptionAvailable(speakerselect, settings.speaker)) {
+        settings.speaker = selectOptionDefault(speakerselect);
+        store = true;
+    }
+    speakerselect.value = settings.speaker;
+
     if(settings.hasOwnProperty('filter')) {
         getSelectElement('filterselect').value = settings.filter;
     } else {
@@ -568,6 +576,20 @@ getSelectElement('audioselect').onchange = function(e) {
     replaceCameraStream();
 };
 
+getSelectElement('speakerselect').onchange = function(e) {
+    e.preventDefault();
+    if(!(this instanceof HTMLSelectElement))
+        throw new Error('Unexpected type for this');
+    updateSettings({speaker: this.value});
+    let sinkId = this.value;
+    // Update all media elements
+    document.querySelectorAll('video').forEach((media) => {
+        if (typeof media.setSinkId === 'function') {
+            media.setSinkId(sinkId).catch((e) => console.warn(e));
+        }
+    });
+};
+
 getInputElement('mirrorbox').onchange = function(e) {
     e.preventDefault();
     if(!(this instanceof HTMLInputElement))
@@ -943,6 +965,10 @@ async function setMediaChoices(done) {
             addSelectOption(getSelectElement('audioselect'),
                             label, d.deviceId);
             mn++;
+        } else if(d.kind === 'audiooutput') {
+            if (label) {
+                addSelectOption(getSelectElement('speakerselect'), label, d.deviceId);
+            }
         }
     });
 
@@ -1644,6 +1670,13 @@ async function setMedia(c, mirror, video) {
     if(!c.up) {
         media.onfullscreenchange = function(e) {
             forceDownRate(c.id, document.fullscreenElement === media, false);
+        }
+        // set the sink ID
+        if (typeof media.setSinkId === 'function') {
+            let settings = getSettings();
+            if (settings.speaker) {
+                media.setSinkId(settings.speaker).catch((e) => console.warn(e));
+            }
         }
     }
 

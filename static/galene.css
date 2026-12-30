@@ -744,6 +744,10 @@ h1 {
     text-align-last: center;
 }
 
+#speakerselect {
+    text-align-last: center;
+}
+
 #sharebutton {
     white-space: nowrap;
 }
