@@ -870,11 +870,13 @@ h1 {
     margin-bottom: auto;
     position: relative;
     border: 2px solid rgba(0,0,0,0);
+    border-radius: 4px;
     background: #80808014;
 }
 
 .peer-active {
     border: 2px solid #610a86;
+    border-radius: 4px;
 }
 
 .peer-hidden {
