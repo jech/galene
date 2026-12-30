@@ -258,6 +258,10 @@ func (c *WhipClient) Restart(ctx context.Context, frag sdpfrag.SDPFrag) (sdpfrag
 	}
 
 	offer := conn.pc.RemoteDescription()
+	if offer == nil {
+		return sdpfrag.SDPFrag{}, errors.New("no local description")
+	}
+
 	var sdpOffer sdp.SessionDescription
 	err := sdpOffer.Unmarshal([]byte(offer.SDP))
 	if err != nil {
