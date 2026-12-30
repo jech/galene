@@ -56,6 +56,19 @@ type Track struct {
 	Loss       float64  `json:"loss"`
 	Rtt        Duration `json:"rtt,omitempty"`
 	Jitter     Duration `json:"jitter,omitempty"`
+
+	// Packets expected and received since the track was created, only
+	// set for up tracks.  Used by the Prometheus exporter.
+	PacketsExpected uint32 `json:"-"`
+	PacketsReceived uint32 `json:"-"`
+}
+
+func getClient(c group.Client) *Client {
+	s, ok := c.(Statable)
+	if ok {
+		return s.GetStats()
+	}
+	return &Client{Id: c.Id()}
 }
 
 func GetGroups() []GroupStats {
@@ -73,15 +86,7 @@ func GetGroups() []GroupStats {
 			Clients: make([]*Client, 0, len(clients)),
 		}
 		for _, c := range clients {
-			s, ok := c.(Statable)
-			if ok {
-				cs := s.GetStats()
-				stats.Clients = append(stats.Clients, cs)
-			} else {
-				stats.Clients = append(stats.Clients,
-					&Client{Id: c.Id()},
-				)
-			}
+			stats.Clients = append(stats.Clients, getClient(c))
 		}
 		sort.Slice(stats.Clients, func(i, j int) bool {
 			return stats.Clients[i].Id < stats.Clients[j].Id

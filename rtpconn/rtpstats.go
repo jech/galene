@@ -8,6 +8,49 @@ import (
 	"github.com/jech/galene/stats"
 )
 
+// upConnStats returns statistics about an up connection.
+func upConnStats(up *rtpUpConnection) stats.Conn {
+	conns := stats.Conn{
+		Id: up.id,
+	}
+	tracks := up.getTracks()
+	for _, t := range tracks {
+		s := t.cache.GetStats(false)
+		var loss float64
+		if s.Expected > 0 {
+			loss = float64(s.Expected-s.Received) /
+				float64(s.Expected)
+		}
+		jitter := time.Duration(t.jitter.Jitter()) *
+			(time.Second / time.Duration(t.jitter.HZ()))
+		rate, _ := t.rate.Estimate()
+		conns.Tracks = append(conns.Tracks, stats.Track{
+			Bitrate:    uint64(rate) * 8,
+			MaxBitrate: maxUpBitrate(t),
+			Loss:       loss,
+			Jitter:     stats.Duration(jitter),
+
+			PacketsExpected: s.TotalExpected,
+			PacketsReceived: s.TotalReceived,
+		})
+	}
+	return conns
+}
+
+func (c *WhipClient) GetStats() *stats.Client {
+	c.mu.Lock()
+	up := c.connection
+	c.mu.Unlock()
+
+	cs := stats.Client{
+		Id: c.id,
+	}
+	if up != nil {
+		cs.Up = append(cs.Up, upConnStats(up))
+	}
+	return &cs
+}
+
 func (c *webClient) GetStats() *stats.Client {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -17,28 +60,7 @@ func (c *webClient) GetStats() *stats.Client {
 	}
 
 	for _, up := range c.up {
-		conns := stats.Conn{
-			Id: up.id,
-		}
-		tracks := up.getTracks()
-		for _, t := range tracks {
-			s := t.cache.GetStats(false)
-			var loss float64
-			if s.Expected > 0 {
-				loss = float64(s.Expected-s.Received) /
-					float64(s.Expected)
-			}
-			jitter := time.Duration(t.jitter.Jitter()) *
-				(time.Second / time.Duration(t.jitter.HZ()))
-			rate, _ := t.rate.Estimate()
-			conns.Tracks = append(conns.Tracks, stats.Track{
-				Bitrate:    uint64(rate) * 8,
-				MaxBitrate: maxUpBitrate(t),
-				Loss:       loss,
-				Jitter:     stats.Duration(jitter),
-			})
-		}
-		cs.Up = append(cs.Up, conns)
+		cs.Up = append(cs.Up, upConnStats(up))
 	}
 	sort.Slice(cs.Up, func(i, j int) bool {
 		return cs.Up[i].Id < cs.Up[j].Id
@@ -49,7 +71,7 @@ func (c *webClient) GetStats() *stats.Client {
 		conns := stats.Conn{
 			Id: down.id,
 		}
-		for _, t := range down.tracks {
+		for _, t := range down.getTracks() {
 			layer := t.getLayerInfo()
 			sid := layer.sid
 			maxSid := layer.maxSid
