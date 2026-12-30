@@ -189,7 +189,15 @@ func (c *WhipClient) UFragPwd() (string, string, error) {
 		return "", "", errors.New("no receivers in PeerConnection")
 	}
 
-	parms, err := rs[0].Transport().ICETransport().GetRemoteParameters()
+	transport := rs[0].Transport()
+	if transport == nil {
+		return "", "", errors.New("no transport established")
+	}
+	iceTransport := transport.ICETransport()
+	if iceTransport == nil {
+		return "", "", errors.New("no ICE transport established")
+	}
+	parms, err := iceTransport.GetRemoteParameters()
 	if err != nil {
 		return "", "", err
 	}
